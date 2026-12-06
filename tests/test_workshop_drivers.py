@@ -45,11 +45,10 @@ def test_a_research_seat_gets_the_web_only_where_the_harness_can_grant_it(tmp_pa
         d.command({**base, "harness": "agy", "tools": "research"}, tmp_path, "x")
 
 
-def test_compaction_and_model_substitution_fail():
-    with pytest.raises(RuntimeError, match="compacted"):
-        d._no_compaction(
-            [{"type": "event_msg", "payload": {"type": "context_compacted"}}]
-        )
+def test_compaction_is_found_by_event_and_model_substitution_fails():
+    assert d.compaction_events(
+        [{"type": "event_msg", "payload": {"type": "context_compacted"}}]
+    )
     assert d._model_matches("claude-sonnet-5", "claude-sonnet-5-20260901")
     assert not d._model_matches("claude-sonnet-5", "claude-opus-4-6")
 

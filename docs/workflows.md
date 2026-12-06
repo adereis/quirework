@@ -1104,11 +1104,11 @@ id.
 
 Each turn ends by printing where its report was banked, the receipt
 checks it already passed and the next step. The checks are the served
-model and effort, no compaction, find-only, the report's quotations and
-what the harness loaded before the prompt. A check the harness did not
-supply is reported as missing. For a completed turn the next step is to
-verify the findings, and it gives the trailers a commit using one
-carries: `Review-Record:` naming the review's record, and an
+model and effort, whether the session compacted, find-only, the report's
+quotations and what the harness loaded before the prompt. A check the
+harness did not supply is reported as missing. For a completed turn the
+next step is to verify the findings, and it gives the trailers a commit
+using one carries: `Review-Record:` naming the review's record, and an
 `Assisted-by:` line crediting the reviewing model by the versioned id
 its receipt recorded. A reviewer is a model, and `Reviewed-by:` is a
 person's statement, so the record has a trailer of its own. Earlier
@@ -1398,8 +1398,22 @@ always a warning. A seat whose receipts carry one ends
 `completed-with-warnings`, `start` exits nonzero, and import holds it
 for the author: completed answers remain available, but a failed run
 condition does not become a clean result, and no plan can declare one
-acceptable in advance. Export copies answers and curated receipts. It
-does not publish them or copy runtime homes and raw event streams.
+acceptable in advance.
+
+What a seat did beyond its policy is recorded the same way. Seats are
+trusted as much as the operator's own session: the jail and the policy
+keep an opinion independent of the project and of other seats, and keep
+a seat on its task, and are no defence against the seat. So a seat that
+used tools under a no-tools policy, searched the web while it was
+closed, called a connected service, opened images it was not handed or
+read a file outside its material keeps its answer, with a warning naming
+what it used, because a verdict drawn partly from elsewhere is not a
+verdict on the material alone. The one exception is delegation: a seat
+that hands work to a sub-agent fails the turn, because its receipt could
+no longer name the model that answered. A workshop draft or a review
+whose session compacted is kept with a warning too, as a run seat's
+always was. Export copies answers and curated receipts. It does not
+publish them or copy runtime homes and raw event streams.
 
 Workshop and contextual-review commands retain their specialized state
 and manual-session features. They share provider adapters and account

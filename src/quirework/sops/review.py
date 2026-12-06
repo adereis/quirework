@@ -1037,10 +1037,10 @@ def _answer(harness, config, rows, private):
     Deliberately not `drivers.receipt`: that one demands a single native
     transcript for the session, which is right for a one-shot writer and wrong
     here, because a resumed or forked review legitimately has more than one.
-    The compaction refusal and the served-model check are the same, and are
+    The compaction warning and the served-model check are the same, and are
     reused rather than restated.
     """
-    drivers._no_compaction(rows)
+    compactions = drivers.compaction_events(rows)
     out = {
         "session_id": None,
         "model": None,
@@ -1138,7 +1138,7 @@ def _answer(harness, config, rows, private):
         for path in (private / "sessions").rglob(f"*{out['session_id']}*.jsonl"):
             out["native_transcripts"].append(str(path))
             native = drivers.json_rows(path)
-            drivers._no_compaction(native)
+            compactions += drivers.compaction_events(native)
             contexts += [
                 (r.get("timestamp", ""), r["payload"])
                 for r in native
@@ -1165,6 +1165,11 @@ def _answer(harness, config, rows, private):
                     "start in a read-only checkout"
                 )
             out["sandbox"] = served
+    # A compacted review is kept, as every procedure keeps a compacted
+    # answer, and says so: its findings may not rest on the whole diff.
+    out["compaction_observed"] = bool(compactions)
+    if compactions:
+        out["warnings"] = [drivers.COMPACTED] + out["warnings"]
     return out
 
 
@@ -1814,6 +1819,7 @@ def _collect(
         "output_limit": receipt.get("output_limit"),
         "harness_text": receipt.get("harness_text", []),
         "warnings": receipt.get("warnings", []),
+        "compaction_observed": receipt.get("compaction_observed", False),
         "quotations": quotations,
         "preload": loads,
         "stopped_after_answer": exits.recorded(turn_dir),
@@ -2074,7 +2080,12 @@ def handoff(entry, name, harness, record):
                 f"model {entry['selected_model']} by explicit selection only; "
                 "the harness returned no served receipt"
             )
-        checks.append("no compaction: a compacted turn cannot complete")
+        checks.append(
+            "COMPACTED: the session rewrote part of its context mid-turn, so "
+            "the report may not rest on everything it was handed"
+            if entry.get("compaction_observed")
+            else "no compaction"
+        )
     unfinished = status == "completed" and _unfinished(entry.get("report_status"))
     if unfinished:
         checks.append(

@@ -716,15 +716,37 @@ def agy_record(tmp_path, tool_name, tools):
     return {**config, "tools": tools}, record, private
 
 
-def test_agy_may_search_at_a_workbench_and_nowhere_else(tmp_path):
+def test_agy_searching_outside_a_workbench_keeps_its_draft_with_a_warning(tmp_path):
     config, record, private = agy_record(tmp_path / "a", "search_web", "workbench")
-    assert drivers.receipt(config, record, private)["session_id"] == "c1"
+    got = drivers.receipt(config, record, private)
+    assert got["session_id"] == "c1" and got["warnings"] == []
     config, record, private = agy_record(tmp_path / "b", "search_web", "write")
-    with pytest.raises(RuntimeError, match="outside the text assignment"):
-        drivers.receipt(config, record, private)
+    got = drivers.receipt(config, record, private)
+    assert got["answer"] == "ok"
+    assert any("search_web" in w for w in got["warnings"])
     config, record, private = agy_record(tmp_path / "c", "browser_open", "workbench")
-    with pytest.raises(RuntimeError, match="outside the text assignment"):
+    got = drivers.receipt(config, record, private)
+    assert any("browser_open" in w for w in got["warnings"])
+
+
+def test_agy_delegating_to_a_subagent_fails_the_draft(tmp_path):
+    """The receipt could no longer name the model that wrote it."""
+    config, record, private = agy_record(tmp_path, "invoke_subagent", "workbench")
+    with pytest.raises(RuntimeError, match="sub-agent"):
         drivers.receipt(config, record, private)
+
+
+def test_a_compacted_agy_draft_is_kept_with_a_warning(tmp_path):
+    config, record, private = agy_record(tmp_path, "view_file", "write")
+    logs = private / "antigravity-cli/brain/c1/.system_generated/logs"
+    with (logs / "transcript_full.jsonl").open("a") as fh:
+        fh.write(
+            json.dumps({"type": "event_msg", "payload": {"type": "context_compacted"}})
+            + "\n"
+        )
+    got = drivers.receipt(config, record, private)
+    assert got["answer"] == "ok" and got["compaction_observed"]
+    assert got["warnings"][0].startswith("Compaction occurred")
 
 
 def test_context_is_read_from_the_latest_request(tmp_path):

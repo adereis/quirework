@@ -990,11 +990,18 @@ class Run:
             observed = Counter(
                 harness.history_image_hashes(receipt["rollout"], self.private(seat))
             )
-            if expected - observed or (
-                spec["policy"]["tools"] == "none" and expected != observed
-            ):
+            # Delivery is the record's: a declared image missing from the
+            # native history means the seat never saw what the plan says it
+            # was shown. An extra image under no tools is the seat's doing,
+            # and a warning on an answer that is kept.
+            if expected - observed:
                 raise RuntimeError(
-                    "native image history differs from declared delivery"
+                    "native image history lacks images the turn declared"
+                )
+            if spec["policy"]["tools"] == "none" and observed - expected:
+                receipt.setdefault("warnings", []).append(
+                    "Opened images under a no-tools policy beyond the ones it "
+                    "was handed; visual verdicts may rest on them."
                 )
             receipt["history_images"] = sum(expected.values())
             receipt["additional_tool_images"] = sum((observed - expected).values())

@@ -670,50 +670,9 @@ def receipt(config, policy, record, private, established=None):
     minimum = policy.get("minimum_context_window", 0)
     if minimum and (window is None or window < minimum):
         raise RuntimeError("required effective context window is not evidenced")
-    if policy["tools"] == "none" and calls:
-        raise RuntimeError("tool use violates the declared no-tools policy")
-    if name == "codex":
-        native_calls = [
-            r["payload"]
-            for r in native
-            if r.get("type") == "response_item"
-            and r.get("payload", {}).get("type", "").endswith("_call")
-        ]
-        if policy["tools"] == "none" and native_calls:
-            raise RuntimeError("native history records forbidden tool calls")
-        if not usage or not usage.get("output_tokens"):
-            raise RuntimeError("Codex has no output-token receipt")
-    for call in calls:
-        tool = call.get("name") or call.get("type", "")
-        if re.search(
-            r"mcp|subagent|send_message|send_email|manage_inbox|schedule", tool, re.I
-        ):
-            raise RuntimeError(
-                "connected-service, delegation or messaging tool is outside the run policy"
-            )
-        params = call.get("parameters", call.get("input", {}))
-        command_text = str(call.get("command", ""))
-        if tool == "run_command":
-            command_text += json.dumps(params)
-        if policy["tools"] != "research":
-            if re.search(
-                r"web_search|web__run|WebSearch|WebFetch|search_web|read_url|browser",
-                tool,
-            ) or re.search(r"https?://|\b(curl|wget)\b", command_text):
-                raise RuntimeError("network use violates the declared policy")
-        if name == "agy":
-            for key, value in params.items() if isinstance(params, dict) else []:
-                if (
-                    isinstance(value, str)
-                    and ("path" in key.lower() or "file" in key.lower())
-                    and value.startswith("/")
-                ):
-                    path = Path(value)
-                    allowed = [VIRTUAL, *map(Path, policy["read_roots"])]
-                    if not any(path.is_relative_to(p) for p in allowed):
-                        raise RuntimeError(
-                            "agy accessed a path outside the declared material"
-                        )
+    warnings += behaviour(name, policy, calls, native)
+    if name == "codex" and (not usage or not usage.get("output_tokens")):
+        raise RuntimeError("Codex has no output-token receipt")
     try:
         launched = read(record / "launch.json")
     except (OSError, ValueError):
@@ -752,6 +711,94 @@ def receipt(config, policy, record, private, established=None):
         rollout=str(paths[0]),
         answer=answer,
     )
+
+
+# A tool that hands the turn to another model. The receipt names the model
+# that answered, so an answer part-written by one it cannot name is not a
+# record of this seat; that alone fails the turn.
+DELEGATION = re.compile(r"subagent|spawn_agent", re.I)
+# Tools that reach the operator's connected services or other agents.
+SERVICES = re.compile(r"mcp|send_message|send_email|manage_inbox|schedule", re.I)
+WEB_TOOLS = re.compile(
+    r"web_search|web__run|WebSearch|WebFetch|search_web|read_url|browser"
+)
+NETWORK_COMMAND = re.compile(r"https?://|\b(curl|wget)\b")
+
+
+def behaviour(name, policy, calls, native):
+    """Warnings for what a finished turn did beyond its policy.
+
+    Seats are trusted: the jail and the policy keep an opinion independent
+    and a seat on its task, and are no defence against the seat. So a door
+    the policy closed and the seat used anyway never discards the answer.
+    It is a warning, because it changes how the answer is read: a verdict
+    drawn partly from the web is not a verdict on the supplied material
+    alone. Delegation is the exception, and raises, because the receipt
+    could no longer name the model that answered.
+    """
+    used, web, services, outside = [], [], [], []
+    for call in calls:
+        tool = call.get("name") or call.get("type", "")
+        used.append(tool)
+        if DELEGATION.search(tool):
+            raise RuntimeError(
+                f"the seat delegated to another agent ({tool}), whose model "
+                "the receipt cannot name"
+            )
+        if SERVICES.search(tool):
+            services.append(tool)
+        params = call.get("parameters", call.get("input", {}))
+        command_text = str(call.get("command", ""))
+        if tool == "run_command":
+            command_text += json.dumps(params)
+        if policy["tools"] != "research" and (
+            WEB_TOOLS.search(tool) or NETWORK_COMMAND.search(command_text)
+        ):
+            web.append(tool)
+        if name == "agy":
+            allowed = [VIRTUAL, *map(Path, policy["read_roots"])]
+            for key, value in params.items() if isinstance(params, dict) else []:
+                if (
+                    isinstance(value, str)
+                    and ("path" in key.lower() or "file" in key.lower())
+                    and value.startswith("/")
+                    and not any(Path(value).is_relative_to(p) for p in allowed)
+                ):
+                    outside.append(value)
+    if name == "codex" and not used:
+        used = [
+            r["payload"].get("type", "")
+            for r in native
+            if r.get("type") == "response_item"
+            and r.get("payload", {}).get("type", "").endswith("_call")
+        ]
+    warnings = []
+    if policy["tools"] == "none" and used:
+        warnings.append(
+            f"Used tools under a no-tools policy ({_names(used)}); the answer "
+            "may rest on more than the material it was handed."
+        )
+    if web:
+        warnings.append(
+            f"Used the web while it was closed ({_names(web)}); the answer may "
+            "draw on what it found there."
+        )
+    if services:
+        warnings.append(
+            f"Used a connected-service or messaging tool ({_names(services)}); "
+            "the answer may draw on what it reached there."
+        )
+    if outside:
+        warnings.append(
+            f"Read outside its material ({_names(outside)}); the answer may "
+            "draw on files it was not handed."
+        )
+    return warnings
+
+
+def _names(values, limit=5):
+    names = list(dict.fromkeys(values))
+    return ", ".join(names[:limit]) + (", ..." if len(names) > limit else "")
 
 
 def session_bus(record):

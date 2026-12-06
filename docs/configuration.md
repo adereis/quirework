@@ -1873,7 +1873,7 @@ so it refuses the launch too. The record keeps the inventory as
 Antigravity cannot be confined to a tool set, so every agy seat holds
 its web search and page-reading tools under any flags, and its canary
 cannot prove a seat without the web. A launch that reads the agy
-transcript afterwards and refuses a run that used those tools, as the
+transcript afterwards and warns of a run that used those tools, as the
 run engine and the writers of a workshop or room do, says so in its
 contract. Its agy canary then accepts the web tools and still refuses
 MCP, the tree and the project's guidance. `sop blind run` and

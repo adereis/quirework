@@ -909,7 +909,7 @@ def test_compacted_result_is_banked_and_exported_with_warning(setup, monkeypatch
     ).read_text() == "An exploratory finding.\n"
 
 
-def _banked_with_flags(setup, monkeypatch, flags, **seat):
+def _banked_with_flags(setup, monkeypatch, flags, seen=(), **seat):
     root, path, plan = setup
     plan["seats"][0]["turns"] = plan["seats"][0]["turns"][:1]
     plan["seats"][0].update(seat)
@@ -934,7 +934,7 @@ def _banked_with_flags(setup, monkeypatch, flags, **seat):
             warnings=list(flags),
         ),
     )
-    monkeypatch.setattr(harness, "history_image_hashes", lambda *args: [])
+    monkeypatch.setattr(harness, "history_image_hashes", lambda *args: list(seen))
     run.collect_turn("reader", 0)
     return run
 
@@ -952,6 +952,16 @@ def test_a_seat_without_warnings_completes(setup, monkeypatch):
     run = _banked_with_flags(setup, monkeypatch, [])
     assert run.run_seat("reader") == "completed"
     assert run.inspect()["seats"]["reader"]["warnings"] == []
+
+
+def test_images_opened_under_no_tools_keep_the_answer_with_a_warning(
+    setup, monkeypatch
+):
+    run = _banked_with_flags(setup, monkeypatch, [], seen=["a" * 64])
+    (warning,) = run.inspect()["seats"]["reader"]["warnings"]
+    assert warning.startswith("Opened images under a no-tools policy")
+    answer = run.record("reader", "first") / "answers" / "answer.md"
+    assert answer.read_text() == "A plain finding.\n"
 
 
 def test_a_plan_that_accepts_flags_is_refused_by_name(setup):

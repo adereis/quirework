@@ -346,8 +346,8 @@ def window_flags(config):
     drivers do with their own constant.
 
     Neither setting was here or in `review.py`, so every workshop and review
-    run took the session default and could compact freely; `_no_compaction`
-    then caught it after the fact, when the spend was already made. A review
+    run took the session default and could compact freely, and compaction
+    was only found after the fact, when the spend was already made. A review
     resume compacted for exactly this reason on 2026-09-10. The resume is the
     turn that needs the ceiling most, because it inherits the whole prior
     transcript before the new delta is added, so the run most likely to
@@ -770,11 +770,11 @@ def agy_input_flags(native_rows):
     ]
 
 
-def _no_compaction(rows):
-    if compaction_events(rows):
-        raise RuntimeError(
-            "session compacted; preserve it as an invalid experimental attempt"
-        )
+COMPACTED = (
+    "Compaction occurred: the session rewrote part of its own context "
+    "mid-turn, so the draft may not rest on everything it was handed. Weigh "
+    "it before comparing it with drafts that kept their whole context."
+)
 
 
 def _rollouts(private, harness, sid, *, resumed=False):
@@ -1086,8 +1086,11 @@ def receipt(config, record, private, *, manual=False, resumed=None):
     harness = config["harness"]
     event_file = record / "events.jsonl"
     rows = json_rows(event_file) if event_file.exists() else []
-    _no_compaction(rows)
+    compactions = compaction_events(rows)
     native = []
+    # Tools the assignment left closed that the seat used anyway (agy only:
+    # the others are confined to their tool set at launch).
+    used = []
     answer = ""
     # Only Claude's record says why each response stopped and marks what
     # the harness itself wrote; see `replies`.
@@ -1126,7 +1129,7 @@ def receipt(config, record, private, *, manual=False, resumed=None):
             ]
             answer = answers[-1] if answers else ""
         native = paths
-        _no_compaction(native_rows)
+        compactions += compaction_events(native_rows)
         contexts = [
             r["payload"] for r in native_rows if r.get("type") == "turn_context"
         ]
@@ -1194,7 +1197,7 @@ def receipt(config, record, private, *, manual=False, resumed=None):
             )
         native = paths
         for path in paths:
-            _no_compaction(json_rows(path))
+            compactions += compaction_events(json_rows(path))
         models = {
             r.get("message", {}).get("model")
             for r in rows
@@ -1218,7 +1221,7 @@ def receipt(config, record, private, *, manual=False, resumed=None):
                 raise RuntimeError("manual agy session has no unique native transcript")
             sid = paths[0].parents[2].name
             native_rows = json_rows(paths[0])
-            _no_compaction(native_rows)
+            compactions += compaction_events(native_rows)
             last = native_rows[-1] if native_rows else {}
             if (
                 last.get("type") != "PLANNER_RESPONSE"
@@ -1261,35 +1264,35 @@ def receipt(config, record, private, *, manual=False, resumed=None):
             raise RuntimeError("agy native transcript is absent or ambiguous")
         native = paths
         native_rows = json_rows(paths[0])
-        _no_compaction(native_rows)
+        compactions += compaction_events(native_rows)
         input_cuts = agy_input_flags(native_rows)
         if not manual and result.get("status") == "ERROR":
             recovered = agy_recovered(result, native_rows)
             if recovered is None:
                 raise RuntimeError(f"agy result status: {result.get('status')}")
             input_cuts.append(agy_recovered_flag(recovered))
-        forbidden = []
         # agy cannot be told which tools a seat may use, so its transcript is
-        # read afterwards instead. The web is outside a writing assignment and
-        # inside a workbench one; the browser, MCP servers, subagents and
-        # messaging stay outside both, because each would put something other
-        # than this one model into the seat.
-        outside = r"browser|mcp|invoke_subagent|send_message"
+        # read afterwards instead. A sub-agent puts a model the receipt
+        # cannot name into the draft, and fails it. Anything else the
+        # assignment left closed is a warning on a draft that is kept: the
+        # web outside a workbench, the browser, MCP servers, messaging, and
+        # images the seat was not asked for.
+        closed = r"browser|mcp|send_message"
         if config.get("tools") != "workbench":
-            outside += r"|search_web|url"
+            closed += r"|search_web|url"
         for row in native_rows:
             for call in row.get("tool_calls", []):
                 name = call.get("name", "")
-                if re.search(outside, name):
-                    forbidden.append(name)
-                if name == "generate_image" and "image-generation" not in config.get(
-                    "capabilities", []
+                if "subagent" in name:
+                    raise RuntimeError(
+                        f"agy delegated to a sub-agent ({name}), whose model "
+                        "the receipt cannot name"
+                    )
+                if re.search(closed, name) or (
+                    name == "generate_image"
+                    and "image-generation" not in config.get("capabilities", [])
                 ):
-                    forbidden.append(name)
-        if forbidden:
-            raise RuntimeError(
-                f"agy used tools outside the text assignment: {forbidden}"
-            )
+                    used.append(name)
     return {
         "session_id": sid,
         "model": actual,
@@ -1313,7 +1316,20 @@ def receipt(config, record, private, *, manual=False, resumed=None):
         "native_transcripts": [str(p) for p in native],
         "output_limit": reply["output_limit"],
         "harness_text": reply["harness_text"],
-        "warnings": replies.flags(reply, config.get("output_ceiling")) + input_cuts,
+        "compaction_markers": compactions,
+        "compaction_observed": bool(compactions),
+        "warnings": ([COMPACTED] if compactions else [])
+        + (
+            [
+                "Used tools the assignment left closed ("
+                + ", ".join(dict.fromkeys(used))
+                + "); the draft may draw on what they reached."
+            ]
+            if used
+            else []
+        )
+        + replies.flags(reply, config.get("output_ceiling"))
+        + input_cuts,
         "answer": answer,
     }
 
