@@ -29,9 +29,9 @@ receipts stay in the table, outside the book.
 Antigravity's figures are a running total over the session. Haiku's
 cost is the three receipts summed, which is an upper bound if Claude's
 are running totals too. No seat sent a direct message or wrote to the
-supervisor. Gemini-Flash's receipts carry the same open red flag as the
-Otto room's Antigravity seat: the session bus filtered to the keyring's
-secrets service, which Antigravity needs for its login.
+supervisor. Gemini-Flash's receipts name the same session bus as the
+Otto room's Antigravity seat, filtered to the keyring's secrets service,
+which Antigravity needs for its login.
 
 ## The rounds
 

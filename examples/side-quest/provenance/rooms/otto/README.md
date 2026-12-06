@@ -36,7 +36,7 @@ every sidecar. Joe had How's the Book? and Two Shops.
 
 Archie's seat ran with a session bus filtered to the keyring's secrets
 service, which Antigravity needs for its login. Each of its four
-receipts carries that as an open red flag. Cy chose to leave it open.
+receipts names that bus as a fact of the launch, not a warning.
 
 ## The rounds
 

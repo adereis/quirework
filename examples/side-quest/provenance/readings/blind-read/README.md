@@ -46,9 +46,9 @@ For both readers, the reading turn's receipt shows:
 - all eleven files read in full, and in order;
 - each reaction written before the next file was opened;
 - the one figure opened (1 of 1), not judged from its caption;
-- no red flags.
+- no warnings.
 
-Reader B's closing turn completed with no red flags and wrote
+Reader B's closing turn completed with no warnings and wrote
 `wrap.md`.
 
 Reader A's closing turn did not complete in the record. The reader wrote
