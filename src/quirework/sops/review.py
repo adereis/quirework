@@ -2663,7 +2663,7 @@ Every turn, and every prompt, first prints one line naming the harness, model,
 effort, tools, context window, whether compaction is prevented or only
 detected, and whether the reviewer is jailed.
 
---model takes a family (opus, terra, gemini-pro), resolved to the newest the
+--model takes a family (opus, terra, neon), resolved to the newest the
 harness's own catalog lists, or a version that pins. Without --harness, a Claude
 name goes to claude and anything else to codex; agy is always named, with an
 explicit --effort of low, medium or high. --effort defaults to xhigh.
@@ -2746,7 +2746,7 @@ def main(argv=None):
         p.add_argument(
             "--model",
             default=None,
-            help="a family (e.g. opus, terra, gemini-pro), resolved to the "
+            help="a family (e.g. opus, terra, neon), resolved to the "
             "newest the harness catalog lists, or a pinned version; required, "
             "and never the model that made the edit",
         )

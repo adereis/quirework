@@ -31,7 +31,7 @@ def json_rows(path):
     ]
 
 
-# A plan names a model family (`opus`, `terra`, `gemini-pro`) and preparation
+# A plan names a model family (`opus`, `terra`, `neon`) and preparation
 # picks the newest member the harness's own catalog lists, so a release needs
 # no change here and a plan written today picks up next month's model. The
 # resolved id is frozen with the family recorded beside it; a name with a
@@ -39,7 +39,11 @@ def json_rows(path):
 # module: where a harness has no catalog, as Claude Code has none, its own
 # alias passes through and the receipt verifies what was served.
 CLAUDE_ALIASES = ("fable", "opus", "sonnet", "haiku")
-AGY_EFFORTS = ("low", "medium", "high")
+AGY_EFFORTS = ("low", "medium", "high", "xhigh")
+
+
+class CatalogUnavailable(ValueError):
+    """The harness's catalog could not be read, which says nothing of the name."""
 
 
 def _tokens(name):
@@ -73,8 +77,8 @@ def newest_in_family(family, slugs):
     A slug is in the family when every family word is one of its words.
     Among those, the members with the fewest words win, so ``terra`` means
     ``gpt-5.6-terra`` and not a later ``gpt-6-terra-mini``. Two different
-    word sets left tied are ambiguous, as ``gemini`` is between Flash and
-    Pro, and the refusal names both. Inside the family the highest version
+    word sets left tied are ambiguous, as ``gemini`` is between Neon,
+    Carbon and Hydrogen, and the refusal names them. Inside the family the highest version
     wins, compared as numbers, so 5.10 is newer than 5.4.
     """
     wanted = set(_words(family))
@@ -259,19 +263,37 @@ def resolve(harness, requested, effort, resolved_model=None, declared=None):
     elif harness == "agy":
         if effort not in AGY_EFFORTS:
             raise ValueError(
-                "agy supports low, medium, high; explicitly map the requested effort"
+                f"agy supports {', '.join(AGY_EFFORTS)}; explicitly map the "
+                "requested effort"
             )
-        p = subprocess.run(
-            ["agy", "models"], capture_output=True, text=True, timeout=45, check=False
-        )
+        if "orchestrator" in model:
+            raise ValueError(
+                f"agy model {model!r} runs a two-model planner and executor, so "
+                "its receipt cannot name one served model; name a model family "
+                "such as neon, carbon or hydrogen"
+            )
+        try:
+            p = subprocess.run(
+                ["agy", "models"],
+                capture_output=True,
+                text=True,
+                timeout=45,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise CatalogUnavailable("agy model lookup timed out") from exc
         if p.returncode:
-            raise ValueError(f"agy model lookup failed: {p.stderr[-500:]}")
+            raise CatalogUnavailable(f"agy model lookup failed: {p.stderr[-500:]}")
+        # Orchestrator rows combine a planner and an executor, never one
+        # model, so no family resolves to one: `gemini-pro` once landed on
+        # an orchestrator and quietly dropped the seat's effort.
         available = [
             line.split()[0]
             for line in p.stdout.splitlines()
             if line.startswith(("gemini-", "claude-", "gpt-"))
+            and "orchestrator" not in line.split()[0]
         ]
-        # A slug carries its effort as a suffix (`gemini-3.1-pro-high`); a
+        # A slug carries its effort as a suffix (`gemini-4-neon-high`); a
         # family is resolved on the model with the suffix taken off, and the
         # seat's effort then completes the slug.
         suffix = re.compile(r"-(" + "|".join(AGY_EFFORTS) + r")$")

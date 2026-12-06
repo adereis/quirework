@@ -159,6 +159,7 @@ def test_an_exact_model_id_is_still_named_as_people_name_it():
     assert roundtable.seat_name("claude-haiku-4-5") == "Haiku"
     assert roundtable.seat_name("gpt-6-luna") == "Luna"
     assert roundtable.seat_name("gemini-3.8-flash-medium") == "Gemini-Flash"
+    assert roundtable.seat_name("gemini-4-hydrogen-xhigh") == "Gemini-Hydrogen"
 
 
 def test_a_seat_whose_canary_has_no_model_is_refused_at_prepare(

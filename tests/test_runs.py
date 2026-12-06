@@ -1081,7 +1081,7 @@ def test_a_seat_whose_canary_has_no_model_is_refused_before_freezing(
         raise ValueError("no such family")
 
     monkeypatch.setattr(engine.blind, "cheapest_model", unresolvable)
-    with pytest.raises(ValueError, match="does not resolve: no such family"):
+    with pytest.raises(ValueError, match="seat reader: no such family"):
         engine.canary_model("claude", "reader", {})
 
 

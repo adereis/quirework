@@ -171,7 +171,7 @@ QUIREWORK_LIVE=1 .venv/bin/python -m pytest -m live
 ```
 
 It runs one seat per harness through the run engine, each on its
-cheapest model at its lowest effort: agy's Flash, Claude's Haiku and
+cheapest model at its lowest effort: agy's Hydrogen, Claude's Haiku and
 Codex's Luna. They are named as families, so the next release of each is
 tested as itself. The seat reads a synthetic book of two short chapters
 and a figure, writes a reaction to each, and edits one. The test then

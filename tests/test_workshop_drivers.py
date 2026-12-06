@@ -381,6 +381,52 @@ def test_an_agy_family_resolves_at_the_seat_effort(monkeypatch):
         d.resolve("agy", "gemini-ultra", "low")
 
 
+def test_agy_efforts_reach_xhigh_and_no_family_lands_on_an_orchestrator(
+    monkeypatch,
+):
+    import subprocess
+
+    _installed(monkeypatch)
+    listing = (
+        "gemini-9-neon-xhigh\tGemini 9 Neon (XHigh)\n"
+        "gemini-9-neon-low\tGemini 9 Neon (Low)\n"
+        "gemini-9-hydrogen-low\tGemini 9 Hydrogen (Low)\n"
+        "gemini-pro-orchestrator\tOrchestrator (Carbon)\n"
+        "gemini-pro-orchestrator-neon\tOrchestrator (Neon)\n"
+    )
+    monkeypatch.setattr(
+        d.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=listing, stderr=""),
+    )
+    assert d.resolve("agy", "neon", "xhigh")["model"] == "gemini-9-neon-xhigh"
+    # An orchestrator is a planner and an executor; no receipt names one model.
+    with pytest.raises(ValueError, match="families gemini-hydrogen, gemini-neon,"):
+        d.resolve("agy", "gemini-pro", "low")
+    with pytest.raises(ValueError, match="two-model planner and executor"):
+        d.resolve("agy", "gemini-pro-orchestrator", "low")
+
+
+def test_an_unreadable_agy_catalog_is_told_apart_from_a_missing_family(monkeypatch):
+    import subprocess
+
+    _installed(monkeypatch)
+
+    def failing(*a, **k):
+        return subprocess.CompletedProcess(a, 1, stdout="", stderr="offline")
+
+    monkeypatch.setattr(d.subprocess, "run", failing)
+    with pytest.raises(d.CatalogUnavailable, match="offline"):
+        d.resolve("agy", "hydrogen", "low")
+
+    def slow(*a, **k):
+        raise subprocess.TimeoutExpired(a, 45)
+
+    monkeypatch.setattr(d.subprocess, "run", slow)
+    with pytest.raises(d.CatalogUnavailable, match="timed out"):
+        d.resolve("agy", "hydrogen", "low")
+
+
 def test_claude_shorthand_resolves_without_a_version_list(monkeypatch):
     """`opus-5.5` is what a person says; `claude-opus-5-5` is what the CLI takes."""
     _installed(monkeypatch)

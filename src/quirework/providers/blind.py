@@ -2116,18 +2116,22 @@ CANARY_PROMPT = (
 
 # The canary spends real money, so it spends the least available. claude's
 # haiku and codex's mini are the cheapest tiers each offers and are named
-# outright; agy's are RESOLVED at run time because its model list churns (it
-# moved 3.6 -> 3.7 mid-week), and because leaving `--model` off does not mean
-# "cheap" -- it means the ACCOUNT DEFAULT, which is whatever the operator last
-# selected and was a Pro tier the first time this ran.
+# outright; agy's is a FAMILY resolved against `agy models` at run time,
+# because its list churns (Flash and Argon both left it within weeks), and
+# because leaving `--model` off does not mean "cheap" -- it means the ACCOUNT
+# DEFAULT, which is whatever the operator last selected and was a Pro tier
+# the first time this ran. Hydrogen is the light tier convene's live checks
+# use too; a project names another in providers.canary_models.
+AGY_CHEAP_FAMILY = "hydrogen"
 
 
 def cheapest_model(name: str) -> str | None:
     """The least expensive model this runner offers, or None to let it choose.
 
-    For agy: the lowest effort tier of a flash model, picked out of
-    ``agy models`` rather than pinned, so a rename cannot silently promote the
-    canary to a Pro seat.
+    For agy: the newest member of ``AGY_CHEAP_FAMILY`` at the canary's
+    effort, resolved through ``agy models`` the way a seat's family is, so
+    a release is canaried as itself and a rename cannot silently promote
+    the canary to a Pro seat.
 
     A configured name resolves the way a seat's ``--model`` does: a family
     to its newest member at every launch, so the next release of the cheap
@@ -2136,41 +2140,41 @@ def cheapest_model(name: str) -> str | None:
     ``ValueError``, which the canary turns into a refusal naming the
     setting.
     """
+    from quirework.providers import canary, models
+
     configured = current_project().get("providers.canary_models", {})
     if name in configured:
-        from quirework.providers import canary, models
-
-        return models.resolve(
-            name,
-            configured[name],
-            canary.EFFORT,
-            declared=current_project().get("providers.claude.models", []),
-        )["model"]
+        try:
+            return models.resolve(
+                name,
+                configured[name],
+                canary.EFFORT,
+                declared=current_project().get("providers.claude.models", []),
+            )["model"]
+        except ValueError as exc:
+            raise ValueError(
+                f"providers.canary_models names a {name} model that does not "
+                f"resolve: {exc}"
+            ) from exc
     if name != "agy":
         return None
     try:
-        out = subprocess.run(
-            ["agy", "models"], capture_output=True, text=True, timeout=120
-        ).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    slugs = [
-        ln.split()[0]
-        for ln in out.splitlines()
-        if ln.strip() and not ln.startswith(("Fetching", " "))
-    ]
-    for want in (lambda s: "flash" in s and s.endswith("-low"), lambda s: "flash" in s):
-        hit = [s for s in slugs if want(s)]
-        if hit:
-            return hit[0]
-    # `agy models` needs the network and was seen to fail transiently. Falling
-    # through to None would mean "no --model", which is NOT "cheap" -- it is
-    # the account default, a Pro tier. So fall back to the model we last
-    # actually validated, and if there is none, return None so the caller can
-    # REFUSE rather than quietly buy the expensive seat.
-    from quirework.providers import canary
-
-    return canary.last_model(name)
+        return models.resolve(name, AGY_CHEAP_FAMILY, canary.EFFORT)["model"]
+    except models.CatalogUnavailable:
+        # `agy models` needs the network and was seen to fail transiently.
+        # Falling through to None would mean "no --model", which is NOT
+        # "cheap" -- it is the account default, a Pro tier. So fall back to
+        # the model we last actually validated, and if there is none, return
+        # None so the caller can REFUSE rather than quietly buy the
+        # expensive seat.
+        return canary.last_model(name)
+    except ValueError as exc:
+        # The catalog answered and no longer offers the family. The last
+        # validated model is likely gone with it, so say so instead.
+        raise ValueError(
+            f"agy's canary family {AGY_CHEAP_FAMILY!r} does not resolve ({exc}); "
+            "name a cheap agy family in providers.canary_models"
+        ) from exc
 
 
 # The shared blind flag set. A command Quirework builds is canaried under its
@@ -2285,7 +2289,7 @@ def canary_once(name: str, model: str | None = None, timeout: int = 600) -> dict
     try:
         model = model or cheapest_model(name)
     except ValueError as exc:
-        model, why = None, f"providers.canary_models does not resolve: {exc}"
+        model, why = None, str(exc)
     if model is None:
         # Refuse rather than run on whatever the account defaults to: "I could
         # not work out the cheap model" must never mean "use the expensive one".

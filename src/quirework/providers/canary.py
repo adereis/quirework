@@ -254,10 +254,7 @@ def model_for(runner: str, label: str) -> str:
     try:
         model = blind.cheapest_model(runner)
     except ValueError as exc:
-        raise CanaryError(
-            f"{label}: providers.canary_models names a {runner} model that "
-            f"does not resolve: {exc}"
-        ) from exc
+        raise CanaryError(f"{label}: {exc}") from exc
     if model is None:
         raise CanaryError(
             f"{label}: could not resolve the cheapest {runner} model for its "

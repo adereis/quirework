@@ -226,7 +226,7 @@ A minimal plan contains explicit seats and ordered turns:
 ```
 
 The model is an explicit choice, and it is best named by family: `opus`,
-`fable`, `sonnet`, `terra`, `sol`, `luna`, `gemini-pro`, `flash`.
+`fable`, `sonnet`, `terra`, `sol`, `luna`, `neon`, `carbon`, `hydrogen`.
 Preparation resolves a family to the newest version that harness's own
 catalog lists and freezes it, so a plan written today picks up next
 month's release without an edit. For example, `luna` prepares as
@@ -607,9 +607,9 @@ what makes disagreement between them substantive rather than stylistic.
 
 A roundtable seats AI models as themselves and has them take turns
 towards one goal. Three things set it apart from a writers room. Each
-seat is a model named after itself, such as Haiku, Luna or Gemini-Flash,
-and is told that it is collaborating with other models, which ones they
-are, and that the supervisor reads everything, direct messages included.
+seat is a model named after itself, such as Haiku, Luna or Hydrogen, and
+is told that it is collaborating with other models, which ones they are,
+and that the supervisor reads everything, direct messages included.
 Turns are sequential, so a seat reads what the one before it wrote
 minutes earlier. And every seat has the same tools: a shell, the web,
 and a folder the whole table shares.
@@ -625,7 +625,7 @@ and a folder the whole table shares.
     {"path": "manuscript/preface.qmd", "source": "manuscript/preface.qmd"}
   ],
   "seats": [
-    {"model": "gemini-flash", "harness": "agy"},
+    {"model": "hydrogen", "harness": "agy"},
     {"model": "luna", "harness": "codex"},
     {"model": "haiku", "harness": "claude"}
   ]
@@ -1115,12 +1115,11 @@ reaches the report.
 The reviewer must not be the model that made the edit. That requirement
 makes a cross-harness check straightforward: a Codex edit can go to
 Claude, or a Claude edit can go to Codex. Name the reviewer the way a
-person does. `--model` takes a family such as `opus`, `terra` or
-`gemini-pro`, which resolves to the newest member the harness's own
-catalog lists, or a version that pins. Without `--harness`, a Claude
-name goes to Claude and anything else to Codex. Antigravity is always
-named, with an explicit effort, because its effort is part of its model
-id.
+person does. `--model` takes a family such as `opus`, `terra` or `neon`,
+which resolves to the newest member the harness's own catalog lists, or
+a version that pins. Without `--harness`, a Claude name goes to Claude
+and anything else to Codex. Antigravity is always named, with an
+explicit effort, because its effort is part of its model id.
 
 Each turn ends by printing where its report was banked, the receipt
 checks it already passed and the next step. The checks are the served

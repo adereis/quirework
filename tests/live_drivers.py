@@ -27,7 +27,7 @@ from pathlib import Path
 # The cheapest model family each harness offers, run at the lowest effort all
 # three accept. A family resolves to its newest member, so the next release
 # of a cheap model is tested as itself without an edit here.
-DRIVERS = {"agy": "flash", "claude": "haiku", "codex": "luna"}
+DRIVERS = {"agy": "hydrogen", "claude": "haiku", "codex": "luna"}
 EFFORT = "low"
 COMMAND = "QUIREWORK_LIVE=1 .venv/bin/python -m pytest -m live"
 SCHEMA = 1

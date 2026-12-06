@@ -151,17 +151,59 @@ def test_a_configured_canary_model_resolves_like_a_seats(tmp_path, monkeypatch):
     assert asked == [("codex", "kestrel", canary.EFFORT)]
 
 
-def test_a_canary_model_that_does_not_resolve_is_refused(project, runs, monkeypatch):
+def test_a_canary_model_that_does_not_resolve_is_refused(tmp_path, runs, monkeypatch):
     """Named but unresolvable is not "no cheap model": the refusal says which
     setting to fix, and nothing runs."""
+    from quirework.providers import models
 
-    def unresolvable(name):
+    def unresolvable(*a, **k):
         raise ValueError("the catalog offers no family named kestrel")
 
-    monkeypatch.setattr(blind, "cheapest_model", unresolvable)
-    with pytest.raises(canary.CanaryError, match="canary_models.*kestrel"):
-        canary.require("seat", "claude", seat())
+    monkeypatch.setattr(models, "resolve", unresolvable)
+    settings = {"providers": {"canary_models": {"claude": "kestrel"}}}
+    with project_scope(Project.from_settings(tmp_path, settings)):
+        with pytest.raises(canary.CanaryError, match="canary_models.*kestrel"):
+            canary.require("seat", "claude", seat())
     assert runs == []
+
+
+def test_agys_canary_runs_on_the_newest_of_its_cheap_family(tmp_path, monkeypatch):
+    from quirework.providers import models
+
+    asked = []
+
+    def resolve(harness, requested, effort, resolved_model=None, declared=None):
+        asked.append((harness, requested, effort))
+        return {"model": "gemini-9-hydrogen-low"}
+
+    monkeypatch.setattr(models, "resolve", resolve)
+    with project_scope(Project.from_settings(tmp_path, {})):
+        assert blind.cheapest_model("agy") == "gemini-9-hydrogen-low"
+    assert asked == [("agy", blind.AGY_CHEAP_FAMILY, canary.EFFORT)]
+
+
+def test_agys_canary_falls_back_only_when_its_catalog_is_unreadable(
+    tmp_path, monkeypatch
+):
+    """An offline lookup reuses the last model that passed; a catalog that
+    answered without the family refuses, because that model left with it."""
+    from quirework.providers import models
+
+    def offline(*a, **k):
+        raise models.CatalogUnavailable("agy model lookup failed: offline")
+
+    def retired(*a, **k):
+        raise ValueError("agy model unavailable: 'hydrogen'")
+
+    monkeypatch.setattr(canary, "last_model", lambda runner: "gemini-8-hydrogen-low")
+    with project_scope(Project.from_settings(tmp_path, {})):
+        monkeypatch.setattr(models, "resolve", offline)
+        assert blind.cheapest_model("agy") == "gemini-8-hydrogen-low"
+        monkeypatch.setattr(models, "resolve", retired)
+        with pytest.raises(
+            ValueError, match="'hydrogen' does not resolve.*canary_models"
+        ):
+            blind.cheapest_model("agy")
 
 
 def test_preparing_asks_each_runner_for_its_canary_model_once(monkeypatch):
