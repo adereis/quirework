@@ -258,24 +258,14 @@ def freeze_executor(destination):
     return hashes(destination / "executor")
 
 
-# The red flags a plan may accept in advance, each with the seat policy that
-# makes it harmless. A seat's receipt still records an accepted flag; it
-# only stops counting against the seat's status. Compaction and every other
-# flag are never acceptable: a failed run condition does not become a clean
-# result by being declared.
-ACCEPTABLE_FLAGS = {
-    # agy reaches its login over a filtered session bus, so the keyring is
-    # inside the jail. A seat with no tools cannot ask it for anything.
-    "session-bus": (blind.Bus.FLAG_PREFIX, lambda policy: policy["tools"] == "none"),
+# Seat fields a plan may no longer write, each with what replaced it.
+RETIRED_SEAT_FIELDS = {
+    "accept_red_flags": "red flags are now warnings, and a warning is never "
+    "accepted in advance: a failed run condition does not become a clean "
+    "result by being declared. The session bus that field existed for is a "
+    "fact of the launch (`session_bus` in the receipt), not a warning; "
+    "delete the field",
 }
-
-
-def flag_code(text):
-    """The code a plan accepts ``text`` under, or ``None`` for any other flag."""
-    for code, (prefix, _) in ACCEPTABLE_FLAGS.items():
-        if text.startswith(prefix):
-            return code
-    return None
 
 
 def canary_model(runner, seat, known):
@@ -326,6 +316,9 @@ def prepare(plan_path, destination, *, resolve=True):
         material_cache = {}
         canaries = {}
         for supplied in raw["seats"]:
+            for field, why in RETIRED_SEAT_FIELDS.items():
+                if field in supplied:
+                    raise ValueError(f"seat field {field!r} is retired: {why}")
             if set(supplied) - {
                 "id",
                 "harness",
@@ -342,7 +335,6 @@ def prepare(plan_path, destination, *, resolve=True):
                 "scope",
                 "exposure",
                 "tier",
-                "accept_red_flags",
             }:
                 raise ValueError("unknown seat field")
             name = identifier(supplied["id"])
@@ -537,17 +529,6 @@ def prepare(plan_path, destination, *, resolve=True):
                 temporary / "inputs" / name / "library",
                 material_cache,
             )
-            accepted = supplied.get("accept_red_flags", [])
-            if not isinstance(accepted, list) or set(accepted) - set(ACCEPTABLE_FLAGS):
-                raise ValueError(
-                    f"accept_red_flags may name only {', '.join(ACCEPTABLE_FLAGS)}"
-                )
-            for code in accepted:
-                if not ACCEPTABLE_FLAGS[code][1](p):
-                    raise ValueError(
-                        f"a seat can accept the {code} flag only under the "
-                        "policy that makes it harmless"
-                    )
             if library and p["tools"] == "none":
                 raise ValueError(
                     "a reference library needs file tools; use turn text for no-tools delivery"
@@ -573,7 +554,6 @@ def prepare(plan_path, destination, *, resolve=True):
                     metadata=supplied.get("metadata", {}),
                     mode=mode,
                     tier=tier,
-                    accept_red_flags=sorted(set(accepted)),
                     parent=parent,
                     runner_version=blind.runner_version(config["harness"])
                     if resolve and mode == "auto"
@@ -623,22 +603,13 @@ class Run:
             raise ValueError("unsupported run schema")
         self.seats = {s["id"]: s for s in self.plan["seats"]}
 
-    def red_flags(self, name):
-        """``(open, accepted)``: a seat's red flags, split by what its plan accepts.
-
-        A record prepared before a plan could accept a flag declares none, so
-        every flag it holds stays open.
-        """
-        accepted = set(self.seats[name].get("accept_red_flags", ()))
-        flags = [
-            flag
+    def warnings(self, name):
+        """Every warning a seat's banked turns carry, in turn order."""
+        return [
+            warning
             for done in self.state(name)["done"].values()
-            for flag in done["receipt"].get("red_flags", [])
+            for warning in done["receipt"].get("warnings", [])
         ]
-        return (
-            [f for f in flags if flag_code(f) not in accepted],
-            [f for f in flags if flag_code(f) in accepted],
-        )
 
     def verify(self):
         if (
@@ -886,7 +857,7 @@ class Run:
         a seat handed a path decides whether to: in one measured run, two of
         five never opened the chapter they were told to start with. The
         receipt therefore says how many of the turn's supplied text files the
-        native session shows read in full, and red-flags a shortfall, the way
+        native session shows read in full, and warns of a shortfall, the way
         it does for a mounted reading list. A file that is not text, such as
         a PDF, has no lines to count and is left out of the count.
         """
@@ -921,7 +892,7 @@ class Run:
         )
         receipt["supplied_files_read"] = f"{fully}/{len(supplied)}"
         if unproven:
-            receipt.setdefault("red_flags", []).append(
+            receipt.setdefault("warnings", []).append(
                 f"Not proven read in full: {fully} of {len(supplied)} supplied "
                 f"files ({', '.join(unproven[:5])}"
                 + (", ..." if len(unproven) > 5 else "")
@@ -1004,7 +975,7 @@ class Run:
             receipt["compaction_observed"] = True
             receipt["compaction_inherited_from"] = parent["seat"]
             receipt["compaction_policy_satisfied"] = spec["policy"]["allow_compaction"]
-            receipt.setdefault("red_flags", []).append(
+            receipt.setdefault("warnings", []).append(
                 "Compaction in inherited history: supervisor must review the run design."
             )
         if receipt.get("compaction_observed"):
@@ -1058,7 +1029,7 @@ class Run:
                         if missing
                         else ""
                     )
-                    receipt.setdefault("red_flags", []).append(
+                    receipt.setdefault("warnings", []).append(
                         "Opened fewer images than the material references: "
                         f"{opened} of {total}{named}; visual verdicts "
                         "in this answer are not evidence."
@@ -1070,7 +1041,7 @@ class Run:
             )
             receipt["read_root_digests_held"] = held
             if not held:
-                receipt.setdefault("red_flags", []).append(
+                receipt.setdefault("warnings", []).append(
                     "Mounted material changed during the turn; the answer may "
                     "describe bytes other than the ones the plan pinned."
                 )
@@ -1096,13 +1067,13 @@ class Run:
                 )
                 receipt["reactions_before_next"] = before
                 if before is False:
-                    receipt.setdefault("red_flags", []).append(
+                    receipt.setdefault("warnings", []).append(
                         "A referenced file was opened before the reaction to the "
                         "file before it was written; reactions from that point "
                         "on may draw on later material."
                     )
                 elif before is None:
-                    receipt.setdefault("red_flags", []).append(
+                    receipt.setdefault("warnings", []).append(
                         "Not proven that each reaction was written before the "
                         "next referenced file was opened. A write the record "
                         "cannot parse also lands here, so check the native "
@@ -1115,13 +1086,13 @@ class Run:
                 )
                 receipt["reactions_unrevised"] = unrevised
                 if unrevised is False:
-                    receipt.setdefault("red_flags", []).append(
+                    receipt.setdefault("warnings", []).append(
                         "A reaction was written again after the next referenced "
                         "file was opened, so it may record what the seat thought "
                         "after reading on rather than at that point."
                     )
             if unproven:
-                receipt.setdefault("red_flags", []).append(
+                receipt.setdefault("warnings", []).append(
                     f"Not proven read in full: {fully} of {total} referenced "
                     f"files ({', '.join(unproven[:5])}"
                     + (", ..." if len(unproven) > 5 else "")
@@ -1129,11 +1100,11 @@ class Run:
                     "check the native session before calling it skipped."
                 )
             if in_order is False:
-                receipt.setdefault("red_flags", []).append(
+                receipt.setdefault("warnings", []).append(
                     "Referenced files were not first opened in the declared order."
                 )
             elif in_order is None:
-                receipt.setdefault("red_flags", []).append(
+                receipt.setdefault("warnings", []).append(
                     "Not proven that referenced files were opened in the declared "
                     "order, because some were never seen opening. A read the "
                     "record cannot parse also lands here, so check the native "
@@ -1208,7 +1179,7 @@ class Run:
                     "Turn continued after a provider quota limit; the answer "
                     "spans two submissions in one session."
                 )
-            receipt.setdefault("red_flags", []).append(flag)
+            receipt.setdefault("warnings", []).append(flag)
             state.pop("continuation")
         write(record / "receipt.json", receipt)
         if turn["id"] in state["done"]:
@@ -1676,8 +1647,8 @@ class Run:
             state["complete"] = True
             self.save(name, state)
             self.settle_homes(name)
-            if self.red_flags(name)[0]:
-                return "completed-with-red-flags"
+            if self.warnings(name):
+                return "completed-with-warnings"
             return "completed"
 
     def settle_homes(self, name):
@@ -1851,8 +1822,7 @@ class Run:
                     declared_turns=len(s["turns"]),
                     complete=self.state(name).get("complete", False),
                     pending=self.state(name)["pending"],
-                    red_flags=self.red_flags(name)[0],
-                    accepted_red_flags=self.red_flags(name)[1],
+                    warnings=self.warnings(name),
                 )
                 for name, s in self.seats.items()
             },

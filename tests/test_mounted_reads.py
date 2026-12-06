@@ -799,9 +799,9 @@ def test_the_receipt_says_what_was_read_and_flags_what_was_not(
     # The second file was never seen opening, which is a gap, not a disorder.
     assert receipt["referenced_files_in_order"] is None
     assert receipt["read_root_digests_held"] is True
-    assert any("Not proven read in full" in f for f in receipt["red_flags"])
-    assert any("Not proven that referenced files" in f for f in receipt["red_flags"])
-    assert not any("not first opened" in f for f in receipt["red_flags"])
+    assert any("Not proven read in full" in f for f in receipt["warnings"])
+    assert any("Not proven that referenced files" in f for f in receipt["warnings"])
+    assert not any("not first opened" in f for f in receipt["warnings"])
 
 
 def test_an_agy_receipt_counts_the_figures_its_seat_opened(
@@ -836,7 +836,7 @@ def test_an_agy_receipt_counts_the_figures_its_seat_opened(
     run.collect_turn("reader", 0)
     receipt = run.state("reader")["done"]["wholebook"]["receipt"]
     assert receipt["referenced_images_opened"] == "1/2"
-    assert any("Opened fewer images" in f for f in receipt["red_flags"])
+    assert any("Opened fewer images" in f for f in receipt["warnings"])
 
 
 def collected_with_images(tmp_path, mount, monkeypatch, referenced, hashes):
@@ -888,7 +888,7 @@ def test_a_figure_opened_twice_does_not_stand_in_for_one_never_opened(
         tmp_path, mount, monkeypatch, [str(door), str(chair)], [seen, seen]
     )
     assert receipt["referenced_images_opened"] == "1/2"
-    assert any("never opened: chair.png" in f for f in receipt["red_flags"])
+    assert any("never opened: chair.png" in f for f in receipt["warnings"])
 
 
 def test_every_listed_figure_seen_once_is_proven(tmp_path, mount, figures, monkeypatch):
@@ -897,7 +897,7 @@ def test_every_listed_figure_seen_once_is_proven(tmp_path, mount, figures, monke
         tmp_path, mount, monkeypatch, [str(f) for f in figures], hashes
     )
     assert receipt["referenced_images_opened"] == "2/2"
-    assert not any("Opened fewer images" in f for f in receipt["red_flags"])
+    assert not any("Opened fewer images" in f for f in receipt["warnings"])
 
 
 def test_a_bare_count_is_compared_with_distinct_images(tmp_path, mount, monkeypatch):
@@ -1076,7 +1076,7 @@ def test_the_receipt_flags_a_seat_that_read_ahead(tmp_path, mount, monkeypatch):
     # Read ahead, but each reaction written once: early, never revised.
     assert receipt["reactions_unrevised"] is True
     assert any(
-        "before the reaction to the file before it" in f for f in receipt["red_flags"]
+        "before the reaction to the file before it" in f for f in receipt["warnings"]
     )
 
 

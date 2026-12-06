@@ -1637,7 +1637,7 @@ def test_a_held_round_names_its_seats_and_their_reset(prepared):
     record.mkdir(parents=True)
     write(
         record / "receipt.json",
-        {"quota_stop": "refused", "quota_resets_at": "14:20Z", "red_flags": []},
+        {"quota_stop": "refused", "quota_resets_at": "14:20Z", "warnings": []},
     )
     room.event(
         prepared, round=1, event="round-held", waiting_on=["ana-pell", "bo-larke"]
@@ -1654,15 +1654,17 @@ def test_a_held_round_names_its_seats_and_their_reset(prepared):
     )
 
 
-def test_red_flags_are_counted_and_shown_under_their_seat(prepared):
+def test_warnings_are_counted_and_shown_under_their_seat(prepared):
     record = prepared / "records" / "bo-larke" / "r001"
     record.mkdir(parents=True)
     write(
-        record / "receipt.json", {"red_flags": ["Session bus proxied into the jail."]}
+        record / "receipt.json",
+        {"warnings": ["Compaction occurred."], "session_bus": {"names": ["x"]}},
     )
     text = room._render(room.status(prepared))
-    assert "red flags: 1 (marked ! below)" in text
-    assert "     ! r001: Session bus proxied into the jail." in text
+    assert "warnings: 1 (marked ! below)" in text
+    assert "     ! r001: Compaction occurred." in text
+    assert "names" not in text, "the session bus is a fact, never a warning"
 
 
 def test_round_numbers_collapse_instead_of_printing_a_python_list():

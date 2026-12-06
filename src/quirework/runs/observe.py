@@ -333,7 +333,7 @@ def observe(root):
             continue
         observations = []
         violations = set()
-        red_flags = set()
+        warnings = set()
         for path in sorted(private.glob(patterns[harness])):
             if harness == "codex":
                 observed = codex(path)
@@ -350,7 +350,7 @@ def observe(root):
             observed["source"] = str(path.relative_to(root))
             observations.append(observed)
             if observed["compaction_markers"]:
-                red_flags.add("compaction: supervisor must review the run design")
+                warnings.add("compaction: supervisor must review the run design")
             if (
                 observed["compaction_markers"]
                 and not seat["policy"]["allow_compaction"]
@@ -381,9 +381,9 @@ def observe(root):
         if harness == "claude":
             answers, flags = banked_answers(root, name)
             seats[name]["answers"] = answers
-            red_flags.update(flags)
+            warnings.update(flags)
         seats[name] |= {
             "policy_violations": sorted(violations),
-            "red_flags": sorted(red_flags),
+            "warnings": sorted(warnings),
         }
     return {"record": str(root), "diagnostic_only": True, "seats": seats}

@@ -148,10 +148,10 @@ def test_a_completed_writer_lets_its_home_go(stopped, monkeypatch):
     assert blind.held(blind.state_root(work)) is None
 
 
-def test_a_writer_that_reached_the_keyring_carries_the_red_flag(stopped, monkeypatch):
-    """The launch records the bus it opened, and the receipt says what that
-    means, as every other procedure's does. The workshop recorded the proxy
-    and raised nothing, so its receipt claimed a confinement it lacked."""
+def test_a_writer_on_the_session_bus_records_it_as_a_fact(stopped, monkeypatch):
+    """The launch records the bus it opened, and the receipt names it, as
+    every other procedure's does. It is a fact of the launch, the way agy
+    reaches its login, and never a warning."""
     run, writer, record = stopped
     work = run / "writers" / writer
     bus = {"names": ["agy"], "proxy": "xdg-dbus-proxy", "filtered": True}
@@ -170,9 +170,11 @@ def test_a_writer_that_reached_the_keyring_carries_the_red_flag(stopped, monkeyp
         },
     )
     workshop.collect(run, writer)
-    flags = json.loads((record / "receipt.json").read_text())["red_flags"]
-    assert flags == [blind.Bus.flag(bus)]
-    assert workshop.inspect(run)["writers"][writer]["red_flags"] == flags
+    receipt = json.loads((record / "receipt.json").read_text())
+    assert receipt["session_bus"] == bus
+    assert not receipt.get("warnings")
+    item = workshop.inspect(run)["writers"][writer]
+    assert item["session_bus"] == bus and "warnings" not in item
 
 
 def test_a_failed_writer_keeps_its_home_until_it_is_retried(stopped):

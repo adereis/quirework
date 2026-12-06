@@ -115,10 +115,10 @@ def book(tmp_path, monkeypatch):
         yield project
 
 
-def _read(tmp_path, answers, *, flags=(), accept=(), older=False, **options):
+def _read(tmp_path, answers, *, flags=(), older=False, **options):
     """Plan external seats, bank ``answers`` through the engine, import them.
 
-    ``flags`` are red flags the banked receipts carry, as a runner's would.
+    ``flags`` are warnings the banked receipts carry, as a runner's would.
     ``older`` rewrites the plan as plans were before readers took files: the
     packets in the prompt, the answer in the reply, and no tools.
     """
@@ -153,12 +153,12 @@ def _read(tmp_path, answers, *, flags=(), accept=(), older=False, **options):
             # the state's copy of it, and the record's hashes all agree.
             state = run.state(seat)
             done = state["done"]["read"]
-            done["receipt"]["red_flags"] = list(flags)
+            done["receipt"]["warnings"] = list(flags)
             write(run.record(seat, "read") / "receipt.json", done["receipt"])
             if done.get("record_hashes"):
                 done["record_hashes"] = hashes(run.record(seat, "read"))
             run.save(seat, state)
-    return backfill.import_run(record, accept=accept)
+    return backfill.import_run(record)
 
 
 def _lines(*objects):
@@ -238,19 +238,11 @@ def test_an_agy_seat_is_audited_because_agy_cannot_enforce(book, tmp_path):
     assert plan["seats"][0]["policy"] == {"tools": "write", "filesystem": "audited"}
 
 
-def test_no_reader_accepts_the_keyring_flag_in_advance(book, tmp_path):
-    """A reader with tools could use the session bus, so the run engine
-    refuses to let its plan accept the flag; the agy plan prepares as is."""
+def test_an_agy_reader_plan_prepares_as_is(book, tmp_path):
+    """agy reaches its login over the session bus; the receipt names that as
+    a fact, so the plan has nothing to declare about it."""
     backfill.plan(tmp_path / "agy", harness="agy", model="flash", effort="high")
-    plan = json.loads((tmp_path / "agy" / "plan.json").read_text())
-    assert "accept_red_flags" not in plan["seats"][0]
     engine.prepare(tmp_path / "agy" / "plan.json", tmp_path / "record", resolve=False)
-    plan["seats"][0]["accept_red_flags"] = ["session-bus"]
-    (tmp_path / "agy" / "plan.json").write_text(json.dumps(plan))
-    with pytest.raises(ValueError, match="only under the policy"):
-        engine.prepare(
-            tmp_path / "agy" / "plan.json", tmp_path / "again", resolve=False
-        )
 
 
 def test_a_plan_without_out_takes_a_new_run_directory_each_time(book):
@@ -665,13 +657,7 @@ def test_a_read_checked_against_a_pending_capture_is_recorded_and_marked(
     )
 
 
-KEYRING = (
-    "Session bus proxied into the jail for org.freedesktop.secrets: the "
-    "operator's login keyring is readable by the seat."
-)
-
-
-def test_a_seat_with_an_unexpected_red_flag_is_held_and_records_nothing(book, tmp_path):
+def test_a_seat_with_a_warning_is_held_and_records_nothing(book, tmp_path):
     report = _read(tmp_path, [ANSWER], flags=["Compaction occurred: review it."])
     assert report[0]["held"] == ["Compaction occurred: review it."]
     assert report[0]["read"] == 0
@@ -683,38 +669,10 @@ def test_a_seat_with_an_unexpected_red_flag_is_held_and_records_nothing(book, tm
     assert "HELD" in "\n".join(backfill.import_lines(report))
 
 
-def test_the_keyring_flag_is_reported_and_holds_no_seat(book, tmp_path):
-    [row] = _read(tmp_path, [ANSWER], flags=[KEYRING])
-    assert row["held"] == [] and row["read"] == 1
-    assert row["exposure"] == [KEYRING] and row["accepted"] == []
-    [path] = (book.path("manuscript.spec_trail_leads") / "reads" / MORNING).glob(
-        "*.json"
-    )
-    assert json.loads(path.read_text())["red_flags"] == [KEYRING], "on the read"
-    lines = "\n".join(backfill.import_lines([row]))
-    assert "1 seat(s) with exposure reported, 0 seat(s) held" in lines
-    assert f"! exposure, not held: {KEYRING}" in lines
-
-
-def test_a_seat_with_tools_cannot_accept_the_keyring_flag_at_import(book, tmp_path):
-    [row] = _read(tmp_path, [ANSWER], flags=[KEYRING], accept=["session-bus"])
-    assert row["accepted"] == [], "the engine's policy rule still decides"
-    assert row["exposure"] == [KEYRING] and row["read"] == 1
-
-
-def test_an_older_record_imports_its_reply_and_accepts_the_flag_when_told(
-    book, tmp_path
-):
-    [row] = _read(
-        tmp_path, [ANSWER], flags=[KEYRING], accept=["session-bus"], older=True
-    )
+def test_an_older_record_imports_its_reply(book, tmp_path):
+    [row] = _read(tmp_path, [ANSWER], older=True)
     assert row["read"] == 1 and row["unread"] == [EVENING]
-    assert row["accepted"] == [KEYRING] and row["exposure"] == []
-
-
-def test_import_refuses_a_flag_code_it_does_not_know(book, tmp_path):
-    with pytest.raises(ValueError, match="no such flag code"):
-        _read(tmp_path, [ANSWER], accept=["compaction"])
+    assert row["held"] == []
 
 
 def test_the_pass_summary_carries_the_numbers_a_ledger_commit_reports():
@@ -723,7 +681,6 @@ def test_the_pass_summary_carries_the_numbers_a_ledger_commit_reports():
             "seat": seat,
             "answered": True,
             "held": [],
-            "accepted": ["keyring"],
             "model": "fixture-flash",
             "read": 2,
             "unread": [],
@@ -928,7 +885,7 @@ def _collected(
             rollout=str(rollout),
             answer=reply,
             forked_from=None,
-            red_flags=list(flags),
+            warnings=list(flags),
         ),
     )
     try:
@@ -1010,19 +967,6 @@ def test_an_answer_file_cut_off_mid_line_is_reported(book, tmp_path, monkeypatch
     assert row["read"] == 0 and row["unread"] == [MORNING, EVENING]
     assert row["cut"] == {"output": None, "thinking": None}
     assert "! the answer stops mid-line" in "\n".join(backfill.import_lines([row]))
-
-
-def test_an_agy_reader_with_tools_imports_past_the_keyring_flag(
-    book, tmp_path, monkeypatch
-):
-    record, _ = _collected(
-        tmp_path, monkeypatch, answer=ANSWER, flags=[KEYRING], harness_name="agy"
-    )
-    run = engine.Run(record)
-    assert run.red_flags("read-001")[0] == [KEYRING], "open on the receipt"
-    [row] = backfill.import_run(record)
-    assert row["held"] == [] and row["read"] == 1
-    assert row["exposure"] == [KEYRING]
 
 
 def test_status_counts_the_sessions_read_and_the_sections_flagged(book, tmp_path):

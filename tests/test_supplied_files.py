@@ -92,7 +92,7 @@ def test_a_supplied_file_read_in_full_is_proven(tmp_path, run):
     receipt = {"rollout": str(rollout)}
     run.check_supplied_reads("reader", 0, receipt)
     assert receipt["supplied_files_read"] == "1/1"
-    assert "red_flags" not in receipt
+    assert "warnings" not in receipt
 
 
 def test_a_supplied_file_read_by_its_host_path_counts_too(tmp_path, run):
@@ -110,7 +110,7 @@ def test_a_supplied_file_never_opened_is_flagged(tmp_path, run):
     receipt = {"rollout": str(session(tmp_path, []))}
     run.check_supplied_reads("reader", 0, receipt)
     assert receipt["supplied_files_read"] == "0/1"
-    assert "Not proven read in full: 0 of 1 supplied files" in receipt["red_flags"][0]
+    assert "Not proven read in full: 0 of 1 supplied files" in receipt["warnings"][0]
 
 
 def test_a_turn_with_an_answer_file_asks_for_it_in_parts(tmp_path):
@@ -252,7 +252,7 @@ def test_a_required_file_is_held_to_being_read_across_the_session(tmp_path):
     )
     got = room.required_reading(work, seat, {"native_transcripts": [str(first)]})
     assert got["required_files_read"] == "1/2"
-    assert "spec.md" in got["red_flags"][0]
+    assert "spec.md" in got["warnings"][0]
     later = session(
         tmp_path,
         claude_rows(

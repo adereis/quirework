@@ -856,7 +856,7 @@ def test_compaction_keeps_completed_answer_and_always_flags_it(tmp_path, allow):
     assert result["answer"] == "Useful finding."
     assert result["compaction_observed"] is True
     assert result["compaction_policy_satisfied"] is allow
-    assert result["red_flags"]
+    assert result["warnings"]
 
 
 def test_compacted_result_is_banked_and_exported_with_warning(setup, monkeypatch):
@@ -882,7 +882,7 @@ def test_compacted_result_is_banked_and_exported_with_warning(setup, monkeypatch
             forked_from=None,
             compaction_observed=True,
             compaction_policy_satisfied=False,
-            red_flags=["Compaction requires supervisor review."],
+            warnings=["Compaction requires supervisor review."],
         ),
     )
     monkeypatch.setattr(
@@ -893,8 +893,8 @@ def test_compacted_result_is_banked_and_exported_with_warning(setup, monkeypatch
         ),
     )
     run.collect_turn("reader", 0)
-    assert run.run_seat("reader") == "completed-with-red-flags"
-    assert run.inspect()["seats"]["reader"]["red_flags"]
+    assert run.run_seat("reader") == "completed-with-warnings"
+    assert run.inspect()["seats"]["reader"]["warnings"]
     exported = root / "exported"
     run.export(exported)
     receipt = json.loads((exported / "receipt.json").read_text())["seats"]["reader"][
@@ -903,7 +903,7 @@ def test_compacted_result_is_banked_and_exported_with_warning(setup, monkeypatch
     assert receipt["compaction_observed"]
     assert receipt["compaction_policy_satisfied"] is False
     assert receipt["history_images"] is None
-    assert receipt["red_flags"]
+    assert receipt["warnings"]
     assert (
         exported / "reader/first/answer.md"
     ).read_text() == "An exploratory finding.\n"
@@ -931,7 +931,7 @@ def _banked_with_flags(setup, monkeypatch, flags, **seat):
             rollout=str(native),
             answer="A plain finding.",
             forked_from=None,
-            red_flags=list(flags),
+            warnings=list(flags),
         ),
     )
     monkeypatch.setattr(harness, "history_image_hashes", lambda *args: [])
@@ -939,55 +939,40 @@ def _banked_with_flags(setup, monkeypatch, flags, **seat):
     return run
 
 
-KEYRING = (
-    "Session bus proxied into the jail for org.freedesktop.secrets: the "
-    "operator's login keyring is readable by the seat."
-)
+COMPACTION = "Compaction occurred: preserve the result."
 
 
-def test_a_declared_flag_is_kept_in_the_receipt_but_does_not_fail_the_seat(
-    setup, monkeypatch
-):
-    run = _banked_with_flags(
-        setup, monkeypatch, [KEYRING], accept_red_flags=["session-bus"]
-    )
+def test_a_seat_with_a_warning_completes_with_warnings(setup, monkeypatch):
+    run = _banked_with_flags(setup, monkeypatch, [COMPACTION])
+    assert run.run_seat("reader") == "completed-with-warnings"
+    assert run.inspect()["seats"]["reader"]["warnings"] == [COMPACTION]
+
+
+def test_a_seat_without_warnings_completes(setup, monkeypatch):
+    run = _banked_with_flags(setup, monkeypatch, [])
     assert run.run_seat("reader") == "completed"
-    seat = run.inspect()["seats"]["reader"]
-    assert seat["red_flags"] == [] and seat["accepted_red_flags"] == [KEYRING]
-    receipt = run.state("reader")["done"]["first"]["receipt"]
-    assert receipt["red_flags"] == [KEYRING], "the evidence is never rewritten"
+    assert run.inspect()["seats"]["reader"]["warnings"] == []
 
 
-def test_accepting_one_flag_leaves_every_other_flag_open(setup, monkeypatch):
-    compaction = "Compaction occurred: preserve the result."
-    run = _banked_with_flags(
-        setup, monkeypatch, [KEYRING, compaction], accept_red_flags=["session-bus"]
-    )
-    assert run.run_seat("reader") == "completed-with-red-flags"
-    assert run.inspect()["seats"]["reader"]["red_flags"] == [compaction]
-
-
-def test_a_seat_that_declares_nothing_keeps_every_flag_open(setup, monkeypatch):
-    run = _banked_with_flags(setup, monkeypatch, [KEYRING])
-    assert run.run_seat("reader") == "completed-with-red-flags"
-
-
-@pytest.mark.parametrize(
-    "seat, why",
-    [
-        (dict(accept_red_flags=["compaction"]), "may name only"),
-        (
-            dict(accept_red_flags=["session-bus"], policy=dict(tools="read")),
-            "policy that makes it harmless",
-        ),
-    ],
-)
-def test_a_plan_accepts_only_a_flag_its_policy_makes_harmless(setup, seat, why):
+def test_a_plan_that_accepts_flags_is_refused_by_name(setup):
     root, path, plan = setup
-    plan["seats"][0].update(seat)
+    plan["seats"][0]["accept_red_flags"] = ["session-bus"]
     path.write_text(json.dumps(plan))
-    with pytest.raises(ValueError, match=why):
+    with pytest.raises(ValueError, match="accept_red_flags' is retired.*session_bus"):
         prepared(setup)
+
+
+def test_the_session_bus_is_a_fact_of_the_receipt_not_a_warning(tmp_path):
+    record = tmp_path / "record"
+    record.mkdir()
+    bus = {
+        "names": ["org.freedesktop.secrets"],
+        "proxy": "xdg-dbus-proxy",
+        "filtered": True,
+    }
+    (record / "launch.json").write_text(json.dumps({"session_bus": bus}))
+    assert harness.session_bus(record) == bus
+    assert harness.session_bus(tmp_path) is None
 
 
 def test_a_turn_declares_how_many_images_its_material_references(setup):

@@ -220,14 +220,7 @@ def judged(record, book):
         for key, wanted in PROVEN.items()
         if receipt.get(key) != wanted
     ]
-    # A proxied session bus is how agy reaches its login keyring; the flag
-    # describes the jail by design, not the record.
-    expected = set(drivers.bus_flags(attempt(record)))
-    problems += [
-        f"red flag: {flag}"
-        for flag in receipt.get("red_flags", [])
-        if flag not in expected
-    ]
+    problems += [f"warning: {warning}" for warning in receipt.get("warnings", [])]
     # The seat's own lines, under its name and a verb. The run's lines list
     # the declared outputs whatever the seat's lines said, so they prove
     # nothing of what the feed can follow.
@@ -268,7 +261,7 @@ def test_a_driver_s_record_still_proves_what_its_seat_did(harness, tmp_path):
         else:
             seat = json.loads((record / "plan.json").read_text())["seats"][0]
             model = seat["config"]["model"]
-            # A seat that banked its answer with any red flag exits 1, so
+            # A seat that banked its answer with any warning exits 1, so
             # the record is judged rather than the status, which is told
             # only when no answer was banked to judge.
             start = ("sop", "runs", "start", record, "--timeout", TIMEOUT)

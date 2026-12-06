@@ -721,16 +721,16 @@ never as text in its prompt, and writes its answer to a file,
 with the `write` tools. A harness can cut text pasted into a prompt
 without saying so, and a file is evidence only if the reader read it:
 its receipt counts, from the reader's own tool calls, the files it read
-in full (`supplied_files_read`), and red-flags any it did not. A batch
-is bounded by estimated tokens (`--budget`) and by your turns
-(`--turns`, 80 by default), because a reader's thinking grows with the
-turns it answers for, and each of its responses stops at its model's
-output limit. An answer written in parts no longer has to fit in one
-response, but no pass has yet measured how a reader spreads its thinking
-across its writes, so the cap stays. Short turns, such as red-pen marks,
-fill a token budget with more turns than a reader can answer. A session
-longer than `--turns` is read in parts of nearly equal length, one part
-to a seat. A part's packet says which turns it holds, and its turns keep
+in full (`supplied_files_read`), and warns of any it did not. A batch is
+bounded by estimated tokens (`--budget`) and by your turns (`--turns`,
+80 by default), because a reader's thinking grows with the turns it
+answers for, and each of its responses stops at its model's output
+limit. An answer written in parts no longer has to fit in one response,
+but no pass has yet measured how a reader spreads its thinking across
+its writes, so the cap stays. Short turns, such as red-pen marks, fill a
+token budget with more turns than a reader can answer. A session longer
+than `--turns` is read in parts of nearly equal length, one part to a
+seat. A part's packet says which turns it holds, and its turns keep
 their numbers. The plan names every session it hands out in parts. The
 run engine runs the plan, and resumes it after a quota stop. Without
 `--out`, the plan takes a new directory in the project's private state,
@@ -800,30 +800,23 @@ and the plan says its session is read whole again. Named sessions
 every turn of the sessions a plan takes. `backfill status` counts the
 sessions read only in part and their unread turns.
 
-Import holds any seat whose receipt carries a red flag its plan did not
-accept, records nothing it read, and exits nonzero, so an unexpected
-flag reaches you rather than the ledger. A file the reader did not read
-in full is such a flag. The keyring flag every Antigravity seat carries
-is not. Antigravity reaches its login in the desktop keyring through the
-jail (the [workflow guide](workflows.md) describes the jail), and a
-reader with tools could use it, so the run engine refuses to let its
-plan accept the flag in advance, and `start` reports the seat as
-completed with red flags. The flag says what the seat could reach, not
-whether it read what it was handed, so import keeps the seat's reads,
-records the flag on each one, and names it once in the pass summary as
-exposure. `--accept CODE` still accepts a flag the run engine lets a
-plan accept, under the policy that makes it harmless, for a record
-planned before its plan could declare it. Import then prints each seat's
-share of flagged turns and warns about a seat with many turns and almost
-no flags. A flag count cannot tell a reader that skipped from one whose
-sessions held nothing, so a reader closes each session with an `about`
-sentence on what it was, written from turns it had to read. A warned
-seat lists each session's title, which the reader never saw, beside that
-sentence, and a mismatch or a missing one is the mark of a skipped
-packet. It ends with the pass as a whole: sessions read, models, flags
-by confidence, and sessions with no flag. A session with no flag is not
-suspect by itself; a turn can matter only beside another session, such
-as the unrelated thread in which a question is asked as a control.
+Import holds any seat whose receipt carries a warning, records nothing
+it read, and exits nonzero, so a warning reaches you rather than the
+ledger. A file the reader did not read in full is such a warning. The
+session bus an Antigravity reader signs in through is not: its receipt
+names it as a fact of the launch (the [workflow guide](workflows.md)
+describes the jail), and import records it on the seat. Import then
+prints each seat's share of flagged turns and warns about a seat with
+many turns and almost no flags. A flag count cannot tell a reader that
+skipped from one whose sessions held nothing, so a reader closes each
+session with an `about` sentence on what it was, written from turns it
+had to read. A warned seat lists each session's title, which the reader
+never saw, beside that sentence, and a mismatch or a missing one is the
+mark of a skipped packet. It ends with the pass as a whole: sessions
+read, models, flags by confidence, and sessions with no flag. A session
+with no flag is not suspect by itself; a turn can matter only beside
+another session, such as the unrelated thread in which a question is
+asked as a control.
 
 `backfill SLUG` lists a section's candidates oldest first: what each
 reader flagged, and the turns before the commits that changed the
@@ -1254,7 +1247,7 @@ The plan and its record stay in the project's private state, outside the
 checkout. Each draft comes in with an entry in `_raw/receipts.json`: the
 harness, the model asked for and the model that answered, the effort,
 the price where the harness reports one, and the run and seat it came
-from. A seat that has not answered, or that raised a red flag, stays out
+from. A seat that has not answered, or that carries a warning, stays out
 of `_raw/`, and the build prints the commands that reconcile its run and
 import what it then finishes, `publish variant import KIND RECORD`.
 `--plan-only` writes the plan and prints those commands without starting

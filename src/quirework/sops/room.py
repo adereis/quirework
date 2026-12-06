@@ -1117,7 +1117,7 @@ def compaction(stream):
     A room's whole economy rests on a round being a resume: the seat keeps its
     reading and its reasoning and is handed only what changed. Compaction is
     that continuity being silently rewritten mid-conversation, which is why
-    `docs/workflows.md` makes it a red flag for every procedure that invokes a
+    `docs/workflows.md` makes it a warning for every procedure that invokes a
     harness. The room had no way to raise it, so a compacted room and a clean
     one produced identical records.
 
@@ -1182,7 +1182,7 @@ def required_reading(work, seat, got):
     five seats never opened the chapter they were told to start with and
     argued from the brief's summary of it. A session resumes across rounds
     and its transcript keeps every turn, so the count is of the whole session
-    so far, and a file still unread raises a red flag on every turn until it
+    so far, and a file still unread raises a warning on every turn until it
     is read. ``{}`` for a seat with nothing marked.
     """
     required = seat.get("required_reads") or []
@@ -1198,7 +1198,7 @@ def required_reading(work, seat, got):
     fully, _, unproven = reads.coverage(recorded, paths)
     out = {"required_files_read": f"{fully}/{len(paths)}"}
     if unproven:
-        out["red_flags"] = got.get("red_flags", []) + [
+        out["warnings"] = got.get("warnings", []) + [
             f"Not yet proven read in full: {fully} of {len(paths)} required "
             f"files ({', '.join(unproven[:5])}"
             + (", ..." if len(unproven) > 5 else "")
@@ -1361,8 +1361,8 @@ def launch_turn(
             "quota_stop": stop["phase"] if stop else None,
             "quota_scope": stop.get("scope") if stop else None,
             "quota_resets_at": stop.get("resets_at") if stop else None,
-            "red_flags": got.get("red_flags", [])
-            + ([blind.Bus.flag(bus.receipt())] if bus else []),
+            "warnings": got.get("warnings", []),
+            "session_bus": bus.receipt() if bus else None,
         },
     )
     if compacted:
@@ -1695,10 +1695,10 @@ def status(root):
             "posts": posts,
             "drafting": outbox.stat().st_size if outbox.exists() else 0,
             "served": f"{seat['config']['harness']}/{drivers.model_text(seat['config'])}",
-            "red_flags": {
-                n: got["red_flags"]
+            "warnings": {
+                n: got["warnings"]
                 for n, got in sorted(receipts.items())
-                if got.get("red_flags")
+                if got.get("warnings")
             },
             "quota_resets_at": {
                 n: got["quota_resets_at"]
@@ -1762,11 +1762,11 @@ def status(root):
         "held": still_held,
         "chair": chair,
         "seats": seats,
-        "red_flags": sum(
-            len(flags) for one in seats.values() for flags in one["red_flags"].values()
+        "warnings": sum(
+            len(found) for one in seats.values() for found in one["warnings"].values()
         ),
         # Read from the trail rather than from every receipt: the trail is
-        # already open, and a red flag an operator has to go looking for is
+        # already open, and a warning an operator has to go looking for is
         # one they will find after deciding the room went fine.
         "compacted": [
             {"seat": r.get("seat"), "round": r.get("round")}
@@ -1973,8 +1973,8 @@ def _render(value):
         )
         more = "..., " if len(series) > len(shown_series) else ""
         lines.append(f"  novelty: {more}{measured}{fired}")
-    if value.get("red_flags"):
-        lines.append(f"  red flags: {value['red_flags']} (marked ! below)")
+    if value.get("warnings"):
+        lines.append(f"  warnings: {value['warnings']} (marked ! below)")
     if value.get("held"):
         number = value["held"].get("round")
         waiting = value["held"].get("waiting_on") or []
@@ -2007,9 +2007,9 @@ def _render(value):
         )
         if (joined := seat.get("joined_late")) and joined > 1:
             lines.append(f"     joined in round {joined}; it has no opening position")
-        for n, flags in seat.get("red_flags", {}).items():
-            for flag in flags:
-                lines.append(f"     ! r{n:03d}: {flag}")
+        for n, found in seat.get("warnings", {}).items():
+            for warning in found:
+                lines.append(f"     ! r{n:03d}: {warning}")
     chair = value.get("chair") or {}
     if chair.get("queued"):
         lines += ["", f"  chair note queued for {', '.join(chair['queued'])}"]
@@ -2232,7 +2232,7 @@ class Feed:
     def on_compacted(self, row):
         return self.page.event(
             row["t"],
-            f"{self.who(row)}'s session was compacted during the turn: a red flag, "
+            f"{self.who(row)}'s session was compacted during the turn: a warning, "
             "and `status` lists it",
         )
 
@@ -2609,21 +2609,22 @@ is safe while a round runs. A worked example, line by line:
     ~/rooms/lighthouse                     where it lives
     rounds: 3 of 6 published (1-3)         published rounds against the budget
     novelty: r001 100%, r002 71%, r003 58% the stop rule, measured per round
-    red flags: 1 (marked ! below)          count of the ! lines further down
+    warnings: 1 (marked ! below)           count of the ! lines further down
     HELD: round 4 waiting on bo-larke (provider quota; resets 14:20Z)
 
     1. Ana Pell  claude/opus                       answered 3 of 3 rounds; posts: 3
     2. Bo Larke  codex/gpt-5.6-terra (from terra)  answered 3 of 4 rounds, r004 quota; posts: 3
-       ! r002: Session bus proxied into the jail for ...
+       ! r002: Not yet proven read in full: 2 of 3 required files ...
 
   next: quirework sop room continue ~/rooms/lighthouse 4 bo-larke once ...
 
 Novelty is the share of words a seat has not used before; two quiet rounds
 stop an unphased room, and a lone round is not shown because it is always
 100%. A seat counts only the rounds its phase lets it speak in, so a seat
-resting through a drafting phase is not behind. A red flag is a fact about
-how a turn ran (a door the jail had to open, a compaction), not a judgment
-of what the seat wrote. The last line names the command to run next.
+resting through a drafting phase is not behind. A warning is a fact about
+how a turn ran that changes how its answer is read (a compaction, a
+required file not yet read), not a judgment of what the seat wrote. The
+last line names the command to run next.
 """
 
 

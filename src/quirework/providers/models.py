@@ -353,8 +353,8 @@ def window_flags(config):
     transcript before the new delta is added, so the run most likely to
     compact was the one configured lowest.
 
-    `docs/workflows.md` makes compaction a red flag for every
-    harness-invoking SOP, and a red flag that can only be raised afterwards is
+    `docs/workflows.md` makes compaction a warning for every
+    harness-invoking SOP, and a warning that can only be raised afterwards is
     a worse instrument than one that prevents the event.
     """
     harness = config["harness"]
@@ -758,7 +758,7 @@ def agy_recovered_flag(count):
 
 
 def agy_input_flags(native_rows):
-    """The red flag a turn whose input agy cut raises, if any."""
+    """The warning a turn whose input agy cut raises, if any."""
     cuts = agy_input_cuts(native_rows)
     if not cuts:
         return []
@@ -1313,7 +1313,7 @@ def receipt(config, record, private, *, manual=False, resumed=None):
         "native_transcripts": [str(p) for p in native],
         "output_limit": reply["output_limit"],
         "harness_text": reply["harness_text"],
-        "red_flags": replies.flags(reply, config.get("output_ceiling")) + input_cuts,
+        "warnings": replies.flags(reply, config.get("output_ceiling")) + input_cuts,
         "answer": answer,
     }
 

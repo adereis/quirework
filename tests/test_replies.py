@@ -139,7 +139,7 @@ def test_a_reply_resumed_after_the_ceiling_is_banked_whole(tmp_path):
         dict(text=RESUME, cause="output limit", answer_offset=32)
     ]
     assert RESUME not in receipt["answer"]
-    (flag,) = receipt["red_flags"]
+    (flag,) = receipt["warnings"]
     assert "output limit once" in flag and "character 32" in flag
 
 
@@ -168,7 +168,7 @@ def test_every_procedure_that_reads_a_claude_answer_banks_it_whole(tmp_path):
         assert receipt["answer"] == whole
         assert receipt["output_limit"]["answer_joined_at"] == [32]
         assert receipt["harness_text"][0]["cause"] == "output limit"
-        assert "output limit once" in receipt["red_flags"][0]
+        assert "output limit once" in receipt["warnings"][0]
 
 
 def test_two_cuts_are_joined_in_order(tmp_path):
@@ -185,7 +185,7 @@ def test_two_cuts_are_joined_in_order(tmp_path):
     assert receipt["output_limit"]["responses_at_limit"] == 2
     assert receipt["output_limit"]["answer_joined_at"] == [5, 10]
     assert [h["answer_offset"] for h in receipt["harness_text"]] == [5, 10]
-    assert "2 times" in receipt["red_flags"][0]
+    assert "2 times" in receipt["warnings"][0]
 
 
 def test_a_reply_that_ends_at_the_ceiling_says_it_is_cut_off(tmp_path):
@@ -197,7 +197,7 @@ def test_a_reply_that_ends_at_the_ceiling_says_it_is_cut_off(tmp_path):
     receipt = harness.receipt(CONFIG, POLICY, record, private)
     assert receipt["answer"] == "The chair moved and then"
     assert receipt["output_limit"]["answer_ends_at_limit"] is True
-    assert "cut off" in receipt["red_flags"][0]
+    assert "cut off" in receipt["warnings"][0]
 
 
 def test_a_cut_while_thinking_is_a_cut_but_not_a_join(tmp_path):
@@ -208,7 +208,7 @@ def test_a_cut_while_thinking_is_a_cut_but_not_a_join(tmp_path):
     assert receipt["answer"] == "Green."
     assert receipt["output_limit"]["responses_at_limit"] == 1
     assert receipt["output_limit"]["answer_joined_at"] == []
-    assert "character" not in receipt["red_flags"][0]
+    assert "character" not in receipt["warnings"][0]
 
 
 def test_a_reply_within_the_ceiling_is_the_result_itself(tmp_path):
@@ -217,7 +217,7 @@ def test_a_reply_within_the_ceiling_is_the_result_itself(tmp_path):
     assert receipt["answer"] == "Green."
     assert receipt["output_limit"]["responses_at_limit"] == 0
     assert receipt["harness_text"] == []
-    assert receipt["red_flags"] == []
+    assert receipt["warnings"] == []
 
 
 def test_a_declared_ceiling_is_stated_as_declared_not_as_the_cli_default(tmp_path):
@@ -228,7 +228,7 @@ def test_a_declared_ceiling_is_stated_as_declared_not_as_the_cli_default(tmp_pat
     receipt = harness.receipt(CONFIG, policy, record, private)
     assert receipt["output_limit"]["ceiling"] == 128000
     assert receipt["output_limit"]["cut_at"] == []
-    assert receipt["red_flags"] == []
+    assert receipt["warnings"] == []
 
 
 def test_a_cut_at_the_declared_ceiling_raises_no_ceiling_flag(tmp_path):
@@ -241,7 +241,7 @@ def test_a_cut_at_the_declared_ceiling_raises_no_ceiling_flag(tmp_path):
     )
     policy = dict(POLICY, output_ceiling=64000)
     receipt = harness.receipt(CONFIG, policy, record, private)
-    assert not any(f.startswith("Output ceiling") for f in receipt["red_flags"])
+    assert not any(f.startswith("Output ceiling") for f in receipt["warnings"])
 
 
 def test_a_cut_below_the_declared_ceiling_is_flagged_and_the_answer_kept(tmp_path):
@@ -257,7 +257,7 @@ def test_a_cut_below_the_declared_ceiling_is_flagged_and_the_answer_kept(tmp_pat
     assert receipt["answer"] == "Mira left the umbrella by the door, and it was green."
     assert any(
         "declared 128000, a response was cut at 64000" in flag
-        for flag in receipt["red_flags"]
+        for flag in receipt["warnings"]
     )
 
 
@@ -342,7 +342,7 @@ def test_observe_finds_an_answer_banked_without_its_first_part(tmp_path):
     assert finding["banked_answer"] == "part of the reply"
     assert finding["banked_characters"] == 21
     assert finding["reply_characters"] == 53
-    assert any("holds 21 of the reply's 53" in f for f in seat["red_flags"])
+    assert any("holds 21 of the reply's 53" in f for f in seat["warnings"])
 
 
 def test_observe_passes_an_answer_banked_whole(tmp_path):
@@ -352,4 +352,4 @@ def test_observe_passes_an_answer_banked_whole(tmp_path):
     seat = observe.observe(root)["seats"]["reader"]
     assert seat["answers"]["first"]["banked_answer"] == "whole reply"
     # The ceiling was still reached, and a whole answer still says so.
-    assert any("output limit once" in f for f in seat["red_flags"])
+    assert any("output limit once" in f for f in seat["warnings"])

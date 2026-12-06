@@ -113,7 +113,7 @@ def test_record_observation_detects_policy_breach_without_mutation(tmp_path):
         ),
     ],
 )
-def test_other_harness_compaction_is_red_flag_even_when_allowed(
+def test_other_harness_compaction_is_a_warning_even_when_allowed(
     tmp_path, harness, relative_path, marker
 ):
     root = tmp_path / "record"
@@ -135,7 +135,7 @@ def test_other_harness_compaction_is_red_flag_even_when_allowed(
         json.dumps({"sha256": digest(root / "plan.json")})
     )
     seat = observe.observe(root)["seats"]["reader"]
-    assert seat["available"] and seat["red_flags"]
+    assert seat["available"] and seat["warnings"]
     assert not seat["policy_violations"]
 
 

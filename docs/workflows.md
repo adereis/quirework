@@ -271,7 +271,7 @@ than text in the prompt, and each chapter's reaction is short. A file a
 seat reads is evidence only if it was read, so for every supplied text
 file the receipt reports `supplied_files_read` from the seat's own tool
 calls, whether it read the file at the path it was told or at the file's
-own, and red-flags a file not read in full. A turn that names its answer
+own, and warns of a file not read in full. A turn that names its answer
 file also tells the seat to write a long answer in parts, one section
 per write, so that no one response has to hold it: a file is no shorter
 a reply by itself, and a seat left to choose wrote a 9,720-word answer
@@ -298,7 +298,7 @@ the one case measured, and the model then reads the part before the cut
 and a note that the rest was truncated. The prompt the launcher sent is
 whole, so the record's own copy cannot show the cut; agy's transcript of
 the message does. Every receipt that reads an agy turn, a run seat's or
-a room's, looks for the cut there and red-flags it with the bytes that
+a room's, looks for the cut there and warns of it with the bytes that
 never arrived, since the answer is about part of the material. A
 whole-document read handed to agy as text past that size is the case
 this catches; handing long material over as a file avoids it.
@@ -309,8 +309,8 @@ a long turn can happen several times. Its result then says ERROR, with
 "The stream was interrupted", even when a later response completed the
 turn, and continuing the session reports the same. A receipt banks such
 a turn when every error in the session is that drop, a response
-completed after the last one and the result carries a reply, and
-red-flags it with the number of drops, since a response a drop cut was
+completed after the last one and the result carries a reply, and warns
+of it with the number of drops, since a response a drop cut was
 generated again rather than continued. Any other ERROR result is still a
 failed turn.
 
@@ -412,7 +412,7 @@ is not, because it is the one thing that is meant to change.
 `quirework sop room status ROOM` reads the records and changes nothing.
 Its header counts published rounds against the budget. It shows the
 room's novelty for the last six rounds once there are two to compare,
-and counts the red flags marked `!` below it. Each seat then reports how
+and counts the warnings marked `!` below it. Each seat then reports how
 many of the rounds its phase lets it speak in it has answered. A seat
 resting through a drafting phase is therefore not reported as behind.
 The last line names the command to run next: `rounds` while the budget
@@ -641,7 +641,7 @@ Inline is for short files. A long one is better marked `"read": true`,
 in a roundtable's or a room's plan alike: it stays a file on disk, and
 every model turn's receipt says in `required_files_read` how many of the
 marked files the seat's session has read in full, from its own tool
-calls, and red-flags each one still unread. A session resumes across
+calls, and warns of each one still unread. A session resumes across
 rounds, so a seat that reads the file in its third turn passes from then
 on, and the supervisor can see in the first round which seat argued from
 the brief alone. A seat names its files as it was told them,
@@ -888,7 +888,7 @@ Figures are where a self-driven read fails silently, because the seat is
 handed no images: `history_images` is 0 by design, and a seat that rated
 every plate from its caption would look exactly like one that opened
 every file. So the turn declares `referenced_images`, and the receipt
-reports `referenced_images_opened` and red-flags a shortfall. Any turn
+reports `referenced_images_opened` and warns of a shortfall. Any turn
 may declare it; a turn whose material is mounted rather than attached is
 where it earns its place. It is best declared as the list of image
 files, under the read roots, which `plan selfdriven` writes: the receipt
@@ -927,10 +927,10 @@ only after the previous file's reaction was written. It reads writes
 from Claude's `Write` and `Edit`, Codex's `apply_patch`, agy's
 `write_to_file`, `write_file` and `edit_file`, and shell redirection; a
 reaction whose write it cannot find is not proven, and both that and a
-file opened early raise a red flag. That check dates each reaction by
-its first write, so a seat that goes back and rewrites one after reading
-on passes it. The receipt therefore also reports `reactions_unrevised`,
-which is false, and red-flagged, when a reaction was written again after
+file opened early raise a warning. That check dates each reaction by its
+first write, so a seat that goes back and rewrites one after reading on
+passes it. The receipt therefore also reports `reactions_unrevised`,
+which is false, with a warning, when a reaction was written again after
 the next file had opened. Opening an earlier file again to look at it is
 not a revision, and a later write the parser cannot recognize is not
 seen. A policy may declare `read_root_digests`, one digest per mounted
@@ -1221,7 +1221,7 @@ session is the operator's decision, made after reading the record:
 `sop runs continue RECORD SEAT TURN --reason TEXT` records it, and the
 next `start` resumes the same session with a short notice that an error
 cut the turn off, without re-sending the turn's material. The receipt
-keeps the reason and a red flag that the answer spans two submissions. A
+keeps the reason and a warning that the answer spans two submissions. A
 record frozen before this command existed answers it with an
 unknown-choice error; its remaining recovery is a distinct new run.
 
@@ -1236,7 +1236,7 @@ that word. The receipt's `output_limit` says how many responses reached
 the ceiling, at which characters the answer was joined, and whether the
 answer itself ends at the ceiling. The harness's message never enters
 the answer; `harness_text` keeps it, with the character where it was
-said. Either way the turn carries a red flag, which `inspect` and
+said. Either way the turn carries a warning, which `inspect` and
 `verify` show. Only Claude's record says why a response stopped, so a
 Codex or Antigravity receipt leaves `output_limit` empty rather than
 claiming the ceiling was never reached. Every other procedure that reads
@@ -1255,7 +1255,7 @@ preparation refuses it on the others. The CLI's usage table goes on
 reporting its default whatever the launch asked for, so the receipt
 states a declared ceiling as declared. What evidences it is the cut
 itself: `output_limit.cut_at` lists the tokens each cut response had
-written, and a cut at any count but the declared one carries a red flag.
+written, and a cut at any count but the declared one carries a warning.
 A ceiling the turn never reaches also keeps the harness's message out of
 it, and that message is not neutral: it asks the model to break its
 remaining work into smaller pieces, which can change the shape of what
@@ -1375,32 +1375,31 @@ tools: point `openai_base_url` at a local listener that saves the
 request and answers with an error, and no model is reached.
 
 The jail never contains the runtime directory `/run/user/<uid>`. Its
-session bus would let a seat ask `systemd --user` to start a process
-outside the jail. Antigravity keeps its login in the desktop keyring,
-which it reaches over that bus. An Antigravity seat therefore gets a bus
-socket from `xdg-dbus-proxy` that answers only for the secrets service.
-The receipt marks that as a red flag, because the secrets service can
-read every secret in the keyring. Without `xdg-dbus-proxy` an
-Antigravity seat is refused rather than run with less confinement.
-
-A seat with no tools cannot ask the bus for anything, so its plan may
-accept that one flag in advance with `accept_red_flags: [session-bus]`.
-Preparation refuses the declaration on a seat with any tools, and
-refuses any other code: compaction and the rest are never acceptable.
-The receipt still records the flag. `inspect` lists it under
-`accepted_red_flags` rather than `red_flags`, and it no longer turns the
-seat's status into `completed-with-red-flags` or `start`'s exit into a
-failure. A record prepared before the field existed declares nothing, so
-every flag it holds stays open.
+session bus lets a process ask `systemd --user` to start another one
+outside the jail, where nothing of the seat's scope applies. Antigravity
+keeps its login in the desktop keyring, which it reaches over that bus.
+An Antigravity seat therefore gets a bus socket from `xdg-dbus-proxy`
+that answers only for the secrets service, and its launch record and
+receipt name the proxied service under `session_bus`. That is a fact of
+the launch, like its tier, not a warning: it is how the runner signs in,
+and it says nothing about how the answer should be read. Without
+`xdg-dbus-proxy` an Antigravity seat is refused rather than run with a
+wider bus.
 
 The jail does not cut off the network, because a seat needs it to reach
 its provider. Anything listening on the machine, such as a container
 socket or a local server, is reachable from inside.
 
-Compaction is always reported as a red flag. Completed answers remain
-available, but a failed run condition does not become a clean result.
-Export copies answers and curated receipts. It does not publish them or
-copy runtime homes and raw event streams.
+A warning is a fact about how a turn ran that changes how its answer is
+read: a compaction, a file not read in full, a reaction written after
+the next file opened, an answer that spans two submissions. It is never
+a judgment of the seat, and it never discards an answer. Compaction is
+always a warning. A seat whose receipts carry one ends
+`completed-with-warnings`, `start` exits nonzero, and import holds it
+for the author: completed answers remain available, but a failed run
+condition does not become a clean result, and no plan can declare one
+acceptable in advance. Export copies answers and curated receipts. It
+does not publish them or copy runtime homes and raw event streams.
 
 Workshop and contextual-review commands retain their specialized state
 and manual-session features. They share provider adapters and account

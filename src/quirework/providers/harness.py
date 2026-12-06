@@ -657,7 +657,7 @@ def receipt(config, policy, record, private, established=None):
     from quirework.runs.observe import compaction_markers
 
     compactions = compaction_markers(stream) + compaction_markers(native)
-    red_flags = (
+    warnings = (
         [
             "Compaction occurred: preserve the result and review model, "
             "effective context, supplied material and task scope."
@@ -665,9 +665,8 @@ def receipt(config, policy, record, private, established=None):
         if compactions
         else []
     )
-    red_flags += replies.flags(reply, policy.get("output_ceiling"))
-    red_flags += input_cuts
-    red_flags += bus_flags(record)
+    warnings += replies.flags(reply, policy.get("output_ceiling"))
+    warnings += input_cuts
     minimum = policy.get("minimum_context_window", 0)
     if minimum and (window is None or window < minimum):
         raise RuntimeError("required effective context window is not evidenced")
@@ -734,6 +733,7 @@ def receipt(config, policy, record, private, established=None):
         if name == "claude" and efforts
         else "CLI selection",
         billing=launched.get("billing", "unknown"),
+        session_bus=launched.get("session_bus"),
         cost_usd=cost,
         filesystem=CAPABILITIES[name]["filesystem"],
         tool_calls=len(calls),
@@ -741,7 +741,7 @@ def receipt(config, policy, record, private, established=None):
         compaction_markers=compactions,
         compaction_observed=bool(compactions),
         compaction_policy_satisfied=policy["allow_compaction"] or not compactions,
-        red_flags=red_flags,
+        warnings=warnings,
         output_limit=reply["output_limit"],
         harness_text=reply["harness_text"],
         effective_window=window,
@@ -754,11 +754,14 @@ def receipt(config, policy, record, private, established=None):
     )
 
 
-def bus_flags(record):
-    """The red flag for a session bus proxied into this turn's jail, if any."""
+def session_bus(record):
+    """The session bus proxied into this turn's jail, from its launch, if any.
+
+    A fact of the launch, like its tier: the runner needs the bus to reach
+    its login, and the receipt names the services it was filtered to.
+    """
     launch = record / "launch.json"
-    bus = read(launch).get("session_bus") if launch.exists() else None
-    return [blind.Bus.flag(bus)] if bus else []
+    return read(launch).get("session_bus") if launch.exists() else None
 
 
 def session_paths(name, private, sid):

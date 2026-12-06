@@ -95,18 +95,6 @@ ANSWER_FILE = "drafts/read.md"
 # low: it catches a seat that skipped, not one that read tooling sessions.
 DILIGENCE_TURNS = 20
 DILIGENCE_RATE = 0.05
-# Red flags import reports and does not hold a seat on, by their codes in
-# ``engine.ACCEPTABLE_FLAGS``. agy keeps its login in the keyring, which every
-# agy jail reaches over the session bus, so every agy seat's receipt says the
-# keyring was readable. A reader with tools could use the bus, so its plan
-# cannot accept the flag in advance: the run engine allows that only on a
-# seat with no tools. The flag therefore stays open on the receipt and in
-# `start`'s exit, as it does for every agy seat with tools. It records what
-# the seat could reach, not a failed run condition: it says nothing about
-# whether the reader read what it was handed or answered whole, which is
-# what holding a seat protects. Import keeps the reads, records the flag on
-# each of them, and names it in its report.
-EXPOSURE = ("session-bus",)
 
 CONFIDENCE = ("high", "medium", "low")
 READ_KINDS = (*trail.KINDS, "unsure")
@@ -839,10 +827,7 @@ def plan(
             "tier": tier,
             # The seat reads its files and writes its answer file, so it has
             # the write tools. agy audits file access and cannot enforce
-            # isolation, and its receipt says which it was. agy also reaches
-            # its login in the keyring; with tools the seat could use that,
-            # so the plan cannot accept the flag in advance, and import
-            # reports it rather than holding the seat (``EXPOSURE``).
+            # isolation, and its receipt says which it was.
             "policy": {
                 "tools": "write",
                 "filesystem": "audited" if harness == "agy" else "enforced",
@@ -1161,17 +1146,14 @@ def parse_answer(answer, sessions, corpus, parts=None, seen=None):
     return reads, dropped
 
 
-def import_run(record, accept=()):
+def import_run(record):
     """Bring each finished seat's flags into the ledger; return one row per seat.
 
     The record is verified first, so a changed answer or input is refused. A
-    seat with a red flag its plan did not accept is held, and nothing it
-    read is recorded: an unexpected flag is the author's call, not the
-    importer's. A file the seat was handed and did not read in full is such
-    a flag. ``accept`` names flag codes to accept here instead, for a
-    record prepared before its plan could declare them, and only under the
-    same policy a plan would need. A flag in ``EXPOSURE`` holds no seat: it
-    is reported, and recorded on each read. The answer is the file the seat
+    seat whose receipt carries a warning is held, and nothing it read is
+    recorded: a warning changes how the answer is read, and that is the
+    author's call, not the importer's. A file the seat was handed and did
+    not read in full is such a warning. The answer is the file the seat
     wrote, or its reply where the turn banked none (``_answer``). A seat
     whose turn the engine could not bank, such as one that never wrote its
     answer file, is reported as not answered, with the engine's reason. A
@@ -1189,11 +1171,8 @@ def import_run(record, accept=()):
     ``accepted`` or ``pending``, and the report names every pending one.
     """
     from quirework.provenance import show, store
-    from quirework.runs.engine import ACCEPTABLE_FLAGS, Run, flag_code
+    from quirework.runs.engine import Run
 
-    unknown = set(accept) - set(ACCEPTABLE_FLAGS)
-    if unknown:
-        raise ValueError(f"no such flag code: {', '.join(sorted(unknown))}")
     run = Run(record)
     run.verify()
     corpus = trail.Corpus()
@@ -1211,8 +1190,6 @@ def import_run(record, accept=()):
             "dropped": [],
             "answered": False,
             "held": [],
-            "accepted": [],
-            "exposure": [],
             "model": None,
             "turns": 0,
             "flagged": 0,
@@ -1238,17 +1215,8 @@ def import_run(record, accept=()):
         row["answered"] = True
         receipt = done["receipt"]
         row["model"] = receipt.get("model")
-        open_flags, row["accepted"] = run.red_flags(name)
-        for flag in list(open_flags):
-            code = flag_code(flag)
-            if code in accept and ACCEPTABLE_FLAGS[code][1](seat["policy"]):
-                open_flags.remove(flag)
-                row["accepted"].append(flag)
-            elif code in EXPOSURE:
-                open_flags.remove(flag)
-                row["exposure"].append(flag)
-        if open_flags:
-            row["held"] = open_flags
+        if warnings := run.warnings(name):
+            row["held"] = warnings
             continue
         answer = _answer(run, name, next(t for t in seat["turns"] if t["id"] == "read"))
         reads, dropped = parse_answer(
@@ -1292,7 +1260,8 @@ def import_run(record, accept=()):
                 requested=seat["config"].get("model"),
                 model=receipt.get("model"),
                 effort=seat["config"].get("effort"),
-                red_flags=receipt.get("red_flags", []),
+                warnings=receipt.get("warnings", []),
+                session_bus=receipt.get("session_bus"),
                 imported=date.today().isoformat(),
             )
             _write_private(target, json.dumps(read, indent=2) + "\n")
@@ -1312,7 +1281,7 @@ def import_run(record, accept=()):
             "sessions": meta["sessions"],
             "unread": row["unread"],
             "dropped": dropped,
-            "exposure": row["exposure"],
+            "session_bus": receipt.get("session_bus"),
         }
         _write_private(
             root / "seats" / f"{tag}-{name}.json",
@@ -1337,7 +1306,7 @@ def import_lines(report):
             continue
         if row["held"]:
             lines.append(
-                f"  {name}: HELD, nothing recorded; a red flag its plan did not accept:"
+                f"  {name}: HELD, nothing recorded; its receipt carries a warning:"
             )
             lines += [f"    ! {flag}" for flag in row["held"]]
             continue
@@ -1403,18 +1372,11 @@ def import_lines(report):
     confidence = {c: sum(1 for _, x in sections if x == c) for c in CONFIDENCE}
     empty = [e for r in rows for e in r["empty"]]
     held = [r for r in report if r["held"]]
-    exposed = [r for r in rows if r.get("exposure")]
     lines += [
         "pass:",
         f"  {sum(r['read'] for r in rows)} of {handed} session(s) read in "
         f"{len(rows)} seat(s) on {', '.join(models)}",
-        f"  red flags: {sum(len(r['accepted']) for r in rows)} accepted, "
-        f"{len(exposed)} seat(s) with exposure reported, {len(held)} seat(s) held",
-    ]
-    # Every agy seat carries the same exposure, so it is named once.
-    lines += [
-        f"  ! exposure, not held: {flag}"
-        for flag in dict.fromkeys(f for r in exposed for f in r["exposure"])
+        f"  {len(held)} seat(s) held on a warning",
     ]
     lines += [
         f"  {len(sections):,} section flag(s) on {sum(r['flagged'] for r in rows):,} "
@@ -2097,9 +2059,8 @@ backfilling a trail from the corpus, in three steps:
      quirework spec trail backfill plan --harness H --model M --effort E [--out DIR]
      then the prepare, start and import commands it prints. Each reader is
      handed its packets as files and writes its answer to a file; import
-     holds a seat whose receipt carries a red flag its plan did not accept,
-     a file not read in full among them, and reports the agy keyring flag
-     without holding the seat on it. A plan hands out only the turns no
+     holds a seat whose receipt carries a warning, a file not read in full
+     among them. A plan hands out only the turns no
      reader saw, so one run after a reader learns a new kind of turn hands
      out just those turns; --reread hands out every turn of the sessions it
      picks
@@ -2211,16 +2172,8 @@ def main(argv):
         if command == "import":
             ap = argparse.ArgumentParser(prog="quirework spec trail backfill import")
             ap.add_argument("record")
-            ap.add_argument(
-                "--accept",
-                action="append",
-                default=[],
-                metavar="CODE",
-                help="a red flag to accept for a record whose plan predates "
-                "declaring it (session-bus)",
-            )
             a = ap.parse_args(rest)
-            report = import_run(a.record, accept=a.accept)
+            report = import_run(a.record)
             print("\n".join(import_lines(report)))
             return 1 if any(row["held"] for row in report) else 0
         if command == "reject":

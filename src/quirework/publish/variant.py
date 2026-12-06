@@ -472,9 +472,6 @@ def plan(kind: str, drafts: list[dict], seat: dict) -> dict:
                     "tools": "none",
                     "filesystem": "audited" if harness == "agy" else "enforced",
                 },
-                # agy keeps its login in the keyring, which every agy jail can
-                # reach; a seat with no tools cannot use it.
-                **({"accept_red_flags": ["session-bus"]} if harness == "agy" else {}),
                 "metadata": {
                     "variant": {
                         "kind": kind,
@@ -520,7 +517,7 @@ def import_drafts(kind: str, record, out_dir: Path | None = None) -> int:
     """Copy each finished seat's answer into the edition's drafts; 0 if all.
 
     The record is verified first, so a changed answer or input is refused. A
-    seat with a red flag its plan did not accept is held, and a seat with no
+    seat whose receipt carries a warning is held, and a seat with no
     answer yet is reported, so neither reaches ``_raw/``. Each draft that
     does is entered in ``receipts.json`` beside it under its unit, replacing
     that unit's earlier entry and leaving the others, so redrafting one
@@ -551,10 +548,9 @@ def import_drafts(kind: str, record, out_dir: Path | None = None) -> int:
             missing += 1
             print(f"  WAIT  {unit:28} not answered")
             continue
-        open_flags, accepted = run.red_flags(name)
-        if open_flags:
+        if warnings := run.warnings(name):
             missing += 1
-            print(f"  HELD  {unit:28} {'; '.join(open_flags)}")
+            print(f"  HELD  {unit:28} {'; '.join(warnings)}")
             continue
         answer = (run.record(name, TURN) / "answers" / "answer.md").read_text(
             encoding="utf-8"
@@ -572,7 +568,7 @@ def import_drafts(kind: str, record, out_dir: Path | None = None) -> int:
             "cost_usd": receipt.get("cost_usd"),
             "billing": receipt.get("billing"),
             "session_id": receipt.get("session_id"),
-            "accepted_flags": accepted,
+            "session_bus": receipt.get("session_bus"),
             "run": run.plan.get("id"),
             "record": Path(record).resolve().parent.name,
             "seat": name,

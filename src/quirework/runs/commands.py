@@ -36,7 +36,7 @@ def main(argv=None):
         "resume the same session (0 to stop instead)",
     )
     for name, text in (
-        ("inspect", "show each seat's model, policy, progress and red flags"),
+        ("inspect", "show each seat's model, policy, progress and warnings"),
         ("verify", "check that the frozen plan, inputs and evidence are unchanged"),
         ("collect", "bank what a submitted turn left, without buying a new answer"),
     ):
@@ -83,7 +83,7 @@ def main(argv=None):
     p.add_argument("turn")
     p.add_argument("answer")
     p.add_argument("--provenance", required=True)
-    p = sub.add_parser("observe", help="report red flags and policy violations")
+    p = sub.add_parser("observe", help="report warnings and policy violations")
     p.add_argument("record")
     p = sub.add_parser(
         "watch", help="follow the run as it goes: turns, files and answers"
@@ -110,7 +110,7 @@ def main(argv=None):
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return int(
                 any(
-                    s.get("red_flags") or s.get("policy_violations")
+                    s.get("warnings") or s.get("policy_violations")
                     for s in result["seats"].values()
                 )
             )

@@ -150,7 +150,7 @@ def claude(stream, native):
 
 
 def flags(evidence, declared=None):
-    """The red flags ``evidence`` from :func:`claude` raises, if any.
+    """The warnings ``evidence`` from :func:`claude` raises, if any.
 
     ``declared`` is the output ceiling the seat was launched with
     (``output_ceiling``). A response cut at any other count shows the

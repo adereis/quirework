@@ -1051,7 +1051,7 @@ def _answer(harness, config, rows, private):
         "sandbox": None,
         "output_limit": None,
         "harness_text": [],
-        "red_flags": [],
+        "warnings": [],
     }
     if harness == "codex":
         ids = {r["thread_id"] for r in rows if r.get("type") == "thread.started"}
@@ -1103,7 +1103,7 @@ def _answer(harness, config, rows, private):
             session_id=result["session_id"],
             answer=answer,
             usage=result.get("modelUsage"),
-            red_flags=replies.flags(reply, config.get("output_ceiling")),
+            warnings=replies.flags(reply, config.get("output_ceiling")),
             **reply,
         )
         served = {
@@ -1813,7 +1813,7 @@ def _collect(
         "native_transcripts": receipt["native_transcripts"],
         "output_limit": receipt.get("output_limit"),
         "harness_text": receipt.get("harness_text", []),
-        "red_flags": receipt.get("red_flags", []),
+        "warnings": receipt.get("warnings", []),
         "quotations": quotations,
         "preload": loads,
         "stopped_after_answer": exits.recorded(turn_dir),
@@ -2440,7 +2440,7 @@ def status(name=None, store=None):
                     "answer_source",
                     "find_only",
                     "report",
-                    "red_flags",
+                    "warnings",
                 )
             }
             # One line each: the leads themselves are in the record, and in

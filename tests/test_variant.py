@@ -374,12 +374,10 @@ def test_each_chapter_is_one_blind_seat_with_no_tools(tmp_path):
     first = plan["seats"][0]
     assert first["id"] == "draft-opening"
     assert first["policy"] == {"tools": "none", "filesystem": "audited"}
-    assert first["accept_red_flags"] == ["session-bus"]
     assert first["turns"] == [{"id": "draft", "prompt": "P opening", "min_bytes": 20}]
     assert first["metadata"]["variant"]["unit"] == "opening"
     claude = variant.plan("postcard", drafts, {**seat, "harness": "claude"})
     assert claude["seats"][0]["policy"]["filesystem"] == "enforced"
-    assert "accept_red_flags" not in claude["seats"][0]
 
 
 def _drafted(tmp_path, kind, units, answers, *, flags=None):
@@ -420,7 +418,7 @@ def _drafted(tmp_path, kind, units, answers, *, flags=None):
         if flags and unit in flags:
             state = run.state(name)
             done = state["done"]["draft"]
-            done["receipt"]["red_flags"] = [flags[unit]]
+            done["receipt"]["warnings"] = [flags[unit]]
             write(run.record(name, "draft") / "receipt.json", done["receipt"])
             if done.get("record_hashes"):
                 done["record_hashes"] = hashes(run.record(name, "draft"))

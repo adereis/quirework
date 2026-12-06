@@ -315,7 +315,7 @@ def parse_claude(rows, home, model, effort, established, declared=None):
         "auxiliary_usage": auxiliary,
         "cost_usd": result.get("total_cost_usd"),
         "rollout": str(matches[0]),
-        "red_flags": replies.flags(reply, declared),
+        "warnings": replies.flags(reply, declared),
         **reply,
     }
 
@@ -744,8 +744,8 @@ class Experiment:
         for image in physical_images:
             image.unlink()
         self.emit(f"{self.runner}: banked {key} ({receipt['model']})")
-        for flag in receipt.get("red_flags", []):
-            self.emit(f"{self.runner}: {key}: {flag}")
+        for warning in receipt.get("warnings", []):
+            self.emit(f"{self.runner}: {key}: {warning}")
         if receipt["exit_code"] not in (None, 0):
             raise RuntimeError(
                 f"{key}: answer banked, but process exited {receipt['exit_code']}; halt"

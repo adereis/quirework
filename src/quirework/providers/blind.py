@@ -379,10 +379,6 @@ class Bus:
     is safe to call whether or not a jail ever started.
     """
 
-    # Every flag this door raises starts with this, so a plan can name the
-    # flag it accepts without matching the service list that follows.
-    FLAG_PREFIX = "Session bus proxied into the jail for "
-
     def __init__(self, names):
         reason = bus_proxy_missing()
         if reason:
@@ -456,21 +452,6 @@ class Bus:
 
     def receipt(self) -> dict:
         return {"names": list(self.names), "proxy": BUS_PROXY, "filtered": True}
-
-    @staticmethod
-    def flag(receipt) -> str:
-        """The red flag a receipt carries when this door was opened.
-
-        A flag and not a failure: the runner cannot start without it. But the
-        secrets service answers for every secret in the operator's login
-        keyring, so a receipt that did not say so would claim a confinement
-        the jail did not have.
-        """
-        return (
-            Bus.FLAG_PREFIX
-            + ", ".join(receipt["names"])
-            + ": the operator's login keyring is readable by the seat."
-        )
 
     def release(self) -> None:
         """Drop this process's copy of the pipe once the jail holds it."""
