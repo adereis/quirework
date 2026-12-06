@@ -313,7 +313,7 @@ def test_a_harness_without_a_window_receipt_asserts_no_minimum(monkeypatch):
 def test_claude_is_told_not_to_compact(monkeypatch):
     """Compaction was previously detected there but never prevented."""
     config = dict(harness="claude", model="fixture-model", effort="high")
-    base = dict(tools="none", read_roots=[], context_window=1_000_000)
+    base = dict(tools="none", web=False, read_roots=[], context_window=1_000_000)
     args, _, _ = harness.command(
         config, dict(base, allow_compaction=False), "start", "sid", "hi", [], []
     )

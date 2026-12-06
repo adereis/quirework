@@ -1882,7 +1882,10 @@ def cmd_run(argv) -> int:
         from quirework.providers import canary
 
         try:
-            proven = [canary.require("blind run", r, generic_twin(r)) for r in runners]
+            proven = [
+                canary.require("blind run", r, generic_twin(r), HAND_WRITTEN())
+                for r in runners
+            ]
         except canary.CanaryError as exc:
             print(f"blind run: {exc}", file=sys.stderr)
             return 3
@@ -1905,15 +1908,29 @@ def cmd_run(argv) -> int:
             canary=proven,
             unswitched=unswitched,
         )
+        started = time.time()
         proc = popen(argv_full, bus, cwd=run_dir)
         try:
-            return proc.wait()
+            code = proc.wait()
         except BaseException:
             # What `subprocess.run` does, so an interrupted run leaves no
             # jail behind and the bus can be reaped on the way out.
             proc.kill()
             proc.wait()
             raise
+    if "agy" in runners:
+        used = agy_web_use(state_root(run_dir) / "agy", started)
+        if used:
+            warning = (
+                f"agy used the web ({', '.join(dict.fromkeys(used))}); it holds "
+                "its web tools under any flags, so the answer may draw on what "
+                "it found there"
+            )
+            print(f"blind run: warning: {warning}", file=sys.stderr)
+            stamped = json.loads(receipt.read_text(encoding="utf-8"))
+            stamped["warnings"] = stamped.get("warnings", []) + [warning]
+            receipt.write_text(json.dumps(stamped, indent=2) + "\n", encoding="utf-8")
+    return code
 
 
 def cmd_check(argv) -> int:
@@ -2211,6 +2228,46 @@ def generic_twin(name: str):
     return build
 
 
+def HAND_WRITTEN():  # noqa: N802 - a constant, built late to avoid a cycle
+    """The contract a hand-written command's runners are proven under.
+
+    Blind: no tree, no project guidance, no web, no MCP. agy holds its web
+    tools under any flags, so its web is audited rather than closed: `run`
+    reads the transcript afterwards and warns of a search.
+    """
+    from quirework.providers import canary
+
+    return canary.Contract(web_audited=True)
+
+
+# agy's tools that reach the web; agy holds them under any flags.
+AGY_WEB_TOOLS = re.compile(r"search_web|read_url")
+
+
+def agy_web_use(home: Path, since: float) -> list[str]:
+    """The web tools an agy seat called in sessions written since ``since``.
+
+    Read from agy's own transcripts in its private home, the record a model
+    cannot misreport, so a hand-written command gets the audit the run
+    engine and the workshop give their agy seats.
+    """
+    used = []
+    pattern = "antigravity-cli/brain/*/.system_generated/logs/transcript_full.jsonl"
+    for path in sorted(home.glob(pattern)):
+        if path.stat().st_mtime < since:
+            continue
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            for call in row.get("tool_calls") or []:
+                name = call.get("name", "")
+                if AGY_WEB_TOOLS.search(name):
+                    used.append(name)
+    return used
+
+
 def canary_once(name: str, model: str | None = None, timeout: int = 600) -> dict:
     """Run ONE live blind seat under the shared flag set, and judge it.
 
@@ -2242,7 +2299,7 @@ def canary_once(name: str, model: str | None = None, timeout: int = 600) -> dict
             "raw": "",
             "kept": None,
         }
-    return canary.run(name, generic_twin(name), model, canary.BLIND, timeout=timeout)
+    return canary.run(name, generic_twin(name), model, HAND_WRITTEN(), timeout=timeout)
 
 
 def cmd_canary(argv) -> int:
@@ -2267,7 +2324,12 @@ def cmd_canary(argv) -> int:
             continue
         try:
             entry = canary.require(
-                "blind run", name, generic_twin(name), model=a.model, fresh=True
+                "blind run",
+                name,
+                generic_twin(name),
+                HAND_WRITTEN(),
+                model=a.model,
+                fresh=True,
             )
         except canary.CanaryError as exc:
             print(f"\u2717 {name}: {exc}")
@@ -2275,7 +2337,9 @@ def cmd_canary(argv) -> int:
             continue
         print(
             f"\u2713 {name} {entry['version']} [{entry['model']}]: "
-            f"blind (no project context, no tree, no web, no MCP)"
+            "blind (no project context, no tree, "
+            + ("web audited" if name == "agy" else "no web")
+            + ", no MCP)"
         )
     print(
         "\u2713 blind canary: clean."

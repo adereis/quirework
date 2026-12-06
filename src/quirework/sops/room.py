@@ -449,19 +449,23 @@ def prepare(plan_path, destination, *, resolve_models=True):
             chosen = drivers.resolve(
                 chosen["harness"], chosen["model"], chosen["effort"]
             )
-        # The digest tells the room which seats can search the web, so the
-        # claim has to be true: the policy travels in the seat's config to the
-        # launcher, and a harness that cannot enforce it is refused here
-        # rather than marked on the board as if it could.
+        # The digest tells the room which seats cannot search the web, so a
+        # claim from one is read as resting on the brief alone. The switch
+        # travels in the seat's config to the launcher; agy, which holds its
+        # web tools under any flags, is told and audited instead.
         tools = item.get("tools", "write")
+        if tools == "research":
+            raise ValueError(
+                f'seat {item["id"]!r}: tools = "research" is retired: the web '
+                "is its own switch, on by default; drop the field, or write "
+                "web = false to close it"
+            )
         if tools not in TOOLS:
             raise ValueError(f"seat {item['id']!r}: tools must be one of {TOOLS}")
-        if tools == "research" and chosen["harness"] == "agy":
-            raise ValueError(
-                f"seat {item['id']!r}: agy cannot confine a seat to a tool set, "
-                "so a research seat there cannot be told from a writing one"
-            )
-        chosen = {**chosen, "tools": tools}
+        web = item.get("web", True)
+        if type(web) is not bool:
+            raise ValueError(f"seat {item['id']!r}: web must be true or false")
+        chosen = {**chosen, "tools": tools, "web": web}
         seats.append(
             dict(
                 item,
@@ -756,9 +760,9 @@ def convergence(root, plan, n):
     }
 
 
-# What a seat may do beyond writing its post: `write` is the room's floor,
-# `research` adds the harness's web tools for a seat that must check sources.
-TOOLS = ("write", "research")
+# What a seat may do beyond writing its post: `write` is the room's floor.
+# The web is a switch of its own, on unless the seat writes `web = false`.
+TOOLS = ("write",)
 
 
 def seat_config(plan, seat):
@@ -874,7 +878,7 @@ def compose_digest(root, plan, n):
     """
     rule = "-" * 68
     labels = {s["id"]: label(s) for s in plan["seats"]}
-    research = {s["id"] for s in plan["seats"] if s.get("tools") == "research"}
+    closed = {s["id"] for s in plan["seats"] if not s.get("web", True)}
     # Attribution is the whole frame. A name above a post is what makes it a
     # colleague's opinion rather than loose text next to the brief, and it
     # needs no sentence explaining itself. Describing the order, the promotion
@@ -890,7 +894,7 @@ def compose_digest(root, plan, n):
         post = root / "board" / "posts" / name / f"r{n:03d}.md"
         if not post.exists():
             continue
-        mark = "  [can search the web]" if name in research else ""
+        mark = "  [no web]" if name in closed else ""
         text += f"{rule}\n## {labels[name]}  ({name}){mark}\n{rule}\n\n"
         text += post.read_text().strip() + "\n\n"
         included[name] = digest(post)

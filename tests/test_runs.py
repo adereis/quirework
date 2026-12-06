@@ -964,6 +964,18 @@ def test_images_opened_under_no_tools_keep_the_answer_with_a_warning(
     assert answer.read_text() == "A plain finding.\n"
 
 
+def test_a_run_seat_has_the_web_unless_its_plan_closes_it():
+    assert engine.policy({})["web"] is True
+    assert engine.policy({"web": False})["web"] is False
+    with pytest.raises(ValueError, match="web must be true or false"):
+        engine.policy({"web": "yes"})
+
+
+def test_the_research_tool_policy_is_refused_with_its_new_spelling():
+    with pytest.raises(ValueError, match='research" is retired.*tools = "read"'):
+        engine.policy({"tools": "research"})
+
+
 def test_a_plan_that_accepts_flags_is_refused_by_name(setup):
     root, path, plan = setup
     plan["seats"][0]["accept_red_flags"] = ["session-bus"]

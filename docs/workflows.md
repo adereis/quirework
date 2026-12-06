@@ -240,6 +240,20 @@ first, and its receipt shows the pin as `model_pinned`. An Opus released
 between a room's second and third rounds therefore does not change who
 is speaking.
 
+A seat's `policy` names its `tools`: `none`, `read` or `write`. The web
+is a switch of its own, `web`, and it is on unless the plan writes
+`"web": false`. Seats are trusted, and most work goes better when a
+source can be looked up. A plan closes the web where an independent
+opinion needs it closed: every reader plan `publish` builds (a book
+read, a self-driven read, a whole-book bundle) closes it, because a
+reader that can search may find the book, its author or its reviews, and
+its first impression would no longer be its own. A seat with no tools
+and the web open holds only the web tools. A closed web is said in the
+seat's prompt as well, which is all Antigravity can be given, since it
+holds its web tools under any flags; its transcript is read afterwards,
+and a search there is a warning on an answer that is kept. The policy
+`tools = "research"` is retired and refused with that spelling.
+
 `quirework sop models list PROVIDER` and
 `resolve PROVIDER MODEL --effort LEVEL` inspect available information
 without starting a model session. Unsupported capabilities fail during
@@ -340,6 +354,13 @@ receives a private workspace. Project instruction files and companion
 memory are kept out of that workspace, because the experiment is meant
 to test the supplied brief rather than the habits of the operator who
 prepared it.
+
+Writers reach the web unless the plan, or a writer in it, writes
+`"web": false`; a writer that can look up a word, a date or a usage
+writes a better draft, and the web shows it no other writer's work. A
+closed web is said in the writer's brief. An Antigravity writer holds
+its web tools under any flags, so its transcript is read afterwards, and
+a search there is a warning on a draft that is kept.
 
 The companion can run the writers through different harnesses and
 models. It can also include a manually operated seat. Quota stops
@@ -457,12 +478,13 @@ the default for any a seat omits. A mixed room costs no special
 handling, because every adapter call already takes a seat's own
 configuration.
 
-A seat may also declare `tools`. The default, `write`, is what a post
-needs. `research` adds the harness's web tools for a seat that must
-check a source, and the digest marks that seat as able to search so the
-others can weigh its citations. The mark is only ever made when the
-launcher enforces it: Antigravity cannot confine a seat to a tool set,
-so a research seat there is refused when the room is prepared.
+Every seat writes its post with the `write` tools and reaches the web
+unless it declares `web = false`. The digest marks such a seat
+`[no web]`, so the others read its claims as resting on the brief alone.
+The mark is read from the config the launcher builds from. Antigravity
+holds its web tools under any flags, so a seat there is told the web is
+closed and its transcript is read afterwards; a search is a warning on
+its post, never a refusal.
 
 A room may run in phases. A phase names how many rounds it lasts, and
 may seat only part of the room, set its own post length, and add one
@@ -1038,17 +1060,15 @@ loaded. After the turn, the receipt reads the harness's own session
 record to say what it actually loaded, whole or cut, and how many times
 the reviewer read those files again.
 
-A reviewer reaches the web by default: a new run records
-`--tools research`, which adds the harness's web search and page fetch.
-A review is contextual, never a blind read, so nothing the web could
-show it is a first impression to protect, and a reviewer that wants
-context or a source checked can look it up. `--tools review` withholds
-the web. The run records the policy, every later turn keeps it, and the
-canary proves it before launch. A record from before the policy existed
-ran without the web and is read that way, never as having had the new
-default. agy cannot confine a seat to a tool set, so an agy reviewer
-keeps agy's own web tools under any flags; its run records `unconfined`
-rather than claiming a policy, and `--tools review` is refused there.
+A reviewer reaches the web by default, through the harness's web search
+and page fetch. A review is contextual, never a blind read, so nothing
+the web could show it is a first impression to protect, and a reviewer
+that wants context or a source checked can look it up. `--no-web` closes
+it. The run records the choice as `web`, every later turn keeps it, the
+launch line says `web=open` or `web=closed`, and the canary proves it
+before launch. agy holds its web tools under any flags, so an agy
+reviewer with the web closed is told so in its prompt, and its stream is
+read afterwards: a search is a warning on a report that is kept.
 
 A reviewer reaches no provenance store by default either: the jail
 blanks `$HOME`, which removes the store and the per-user file naming its

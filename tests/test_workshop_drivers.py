@@ -33,16 +33,20 @@ def test_commands_preserve_requested_models_and_manual_file_transport(tmp_path):
             assert (payload is None) == manual
 
 
-def test_a_research_seat_gets_the_web_only_where_the_harness_can_grant_it(tmp_path):
+def test_a_writer_has_the_web_unless_its_assignment_closes_it(tmp_path):
     base = {"model": "m", "effort": "high", "max_context_window": 400_000}
-    args, _ = d.command(
-        {**base, "harness": "claude", "tools": "research"}, tmp_path, "x"
-    )
-    assert "Read,Write,Edit,Glob,Grep,WebSearch,WebFetch" in args
     args, _ = d.command({**base, "harness": "claude"}, tmp_path, "x")
+    assert "Read,Write,Edit,Glob,Grep,WebSearch,WebFetch" in args
+    args, payload = d.command(
+        {**base, "harness": "claude", "web": False}, tmp_path, "x"
+    )
     assert not any("WebSearch" in a for a in args)
-    with pytest.raises(ValueError, match="agy cannot confine"):
-        d.command({**base, "harness": "agy", "tools": "research"}, tmp_path, "x")
+    assert b"Use no web search" in payload
+    # agy holds its web tools under any flags: it is told, and audited after.
+    args, _ = d.command({**base, "harness": "agy", "web": False}, tmp_path, "x")
+    assert "Use no web search" in args[args.index("--print") + 1]
+    with pytest.raises(ValueError, match="research.*retired"):
+        d.command({**base, "harness": "claude", "tools": "research"}, tmp_path, "x")
 
 
 def test_compaction_is_found_by_event_and_model_substitution_fails():

@@ -681,7 +681,7 @@ def test_a_roundtable_turn_binds_its_folders_read_only(
         ]
 
 
-def test_workbench_gives_each_harness_a_shell_and_the_web(tmp_path):
+def test_workbench_gives_each_harness_a_shell_and_the_web_unless_closed(tmp_path):
     base = {"model": "m", "effort": "medium", "tools": "workbench"}
     claude, _ = drivers.command({**base, "harness": "claude"}, tmp_path, "x")
     tools = claude[claude.index("--tools") + 1]
@@ -692,7 +692,16 @@ def test_workbench_gives_each_harness_a_shell_and_the_web(tmp_path):
     assert "sandbox_workspace_write.network_access=true" in codex
     assert 'web_search="live"' in codex
     drivers.command({**base, "harness": "agy"}, tmp_path, "x")
-    with pytest.raises(ValueError, match="cannot confine"):
+    closed = {**base, "web": False}
+    claude, _ = drivers.command({**closed, "harness": "claude"}, tmp_path, "x")
+    tools = claude[claude.index("--tools") + 1].split(",")
+    assert "Bash" in tools and "WebSearch" not in tools
+    codex, _ = drivers.command(
+        {**closed, "harness": "codex", "max_context_window": 1000}, tmp_path, "x"
+    )
+    assert "sandbox_workspace_write.network_access=true" not in codex
+    assert 'web_search="disabled"' in codex
+    with pytest.raises(ValueError, match="research.*retired"):
         drivers.command({**base, "harness": "agy", "tools": "research"}, tmp_path, "x")
     with pytest.raises(ValueError, match="tools must be one of"):
         drivers.command({**base, "harness": "claude", "tools": "all"}, tmp_path, "x")
@@ -716,12 +725,12 @@ def agy_record(tmp_path, tool_name, tools):
     return {**config, "tools": tools}, record, private
 
 
-def test_agy_searching_outside_a_workbench_keeps_its_draft_with_a_warning(tmp_path):
-    config, record, private = agy_record(tmp_path / "a", "search_web", "workbench")
+def test_agy_searching_with_the_web_closed_keeps_its_draft_with_a_warning(tmp_path):
+    config, record, private = agy_record(tmp_path / "a", "search_web", "write")
     got = drivers.receipt(config, record, private)
     assert got["session_id"] == "c1" and got["warnings"] == []
     config, record, private = agy_record(tmp_path / "b", "search_web", "write")
-    got = drivers.receipt(config, record, private)
+    got = drivers.receipt({**config, "web": False}, record, private)
     assert got["answer"] == "ok"
     assert any("search_web" in w for w in got["warnings"])
     config, record, private = agy_record(tmp_path / "c", "browser_open", "workbench")

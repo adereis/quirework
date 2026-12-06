@@ -1859,7 +1859,7 @@ the launcher that will start the seat, with the canary's prompt, model
 and session in its place. A passing canary is recorded under the runner,
 its exact installed version, a fingerprint of that command, and what the
 seat may hold on purpose: nothing of the project for a blind seat, the
-repository and its guidance for a review, the web for a research seat. A
+repository and its guidance for a review, the web where it is open. A
 later launch with the same key starts at once. A new release of any
 size, or a change to the seat's flags, runs the canary again first. A
 seat that holds more than its contract allows, or a canary whose answer
@@ -1876,11 +1876,15 @@ cannot prove a seat without the web. A launch that reads the agy
 transcript afterwards and warns of a run that used those tools, as the
 run engine and the writers of a workshop or room do, says so in its
 contract. Its agy canary then accepts the web tools and still refuses
-MCP, the tree and the project's guidance. `sop blind run` and
-`sop blind canary` have no such audit, so they refuse an agy seat.
-Records proven before the canary knew agy's tool names do not carry
-over: the contract changed for every runner, so each runs its canary
-again on its next launch.
+MCP, the tree and the project's guidance. `sop blind run` audits its agy
+runners the same way: after the command exits, it reads the transcripts
+agy wrote during the run, prints a warning naming any search or fetch,
+and adds it to the blind receipt under `warnings`. The command's own
+exit status is unchanged. A hand-written command cannot be told the web
+is closed, so its prompt should say so itself. `sop blind canary` proves
+agy under that audited contract. Records proven before the canary knew
+agy's tool names do not carry over: the contract changed for every
+runner, so each runs its canary again on its next launch.
 
 The records are per machine, in `providers/canaries.json` under the
 project's cache, because blindness is a property of the runner installed

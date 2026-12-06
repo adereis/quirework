@@ -140,12 +140,17 @@ def command(config, policy, mode, sid, prompt, images, files):
         )
     elif images:
         prompt += "\nThe attached images are the supplied material, in order. Inspect them directly.\n"
-    if policy["tools"] != "research":
+    if not policy["web"]:
         prompt += (
             "\nUse no web or external services. Work only with the supplied material.\n"
         )
     if policy["tools"] == "none":
-        prompt += "\nUse no tools. Return your answer directly.\n"
+        prompt += (
+            "\nUse no tools other than web search and page fetch. Return your "
+            "answer directly.\n"
+            if policy["web"]
+            else "\nUse no tools. Return your answer directly.\n"
+        )
     if name == "codex":
         args = ["codex", "exec"]
         if mode != "start":
@@ -176,9 +181,7 @@ def command(config, policy, mode, sid, prompt, images, files):
             if policy["tools"] == "write"
             else 'sandbox_mode="read-only"',
             "-c",
-            'web_search="live"'
-            if policy["tools"] == "research"
-            else 'web_search="disabled"',
+            'web_search="live"' if policy["web"] else 'web_search="disabled"',
             *blind.CODEX_SEAT,
         ]
         if policy.get("system_prompt") is not None:
@@ -238,8 +241,7 @@ def command(config, policy, mode, sid, prompt, images, files):
             "none": "Read",
             "read": "Read",
             "write": "Read,Write,Edit,Glob,Grep",
-            "research": "Read,WebSearch,WebFetch",
-        }[policy["tools"]]
+        }[policy["tools"]] + (",WebSearch,WebFetch" if policy["web"] else "")
         args = [
             "claude",
             "-p",
@@ -336,7 +338,7 @@ def canary(config, policy, label):
     from quirework.providers import canary as canaries
 
     name = config["harness"]
-    twin_policy = {"tools": policy["tools"]}
+    twin_policy = {"tools": policy["tools"], "web": policy["web"]}
     if policy.get("system_prompt") is not None:
         twin_policy["system_prompt"] = canaries.SYSTEM_PROMPT
 
@@ -355,10 +357,8 @@ def canary(config, policy, label):
         return canaries.Twin(args, payload)
 
     # agy keeps its web tools under any flags; `receipt` reads its calls
-    # afterwards and refuses a run that used them outside a research policy.
-    contract = canaries.Contract(
-        web=policy["tools"] == "research", web_audited=name == "agy"
-    )
+    # afterwards and warns of a run that used them with the web closed.
+    contract = canaries.Contract(web=policy["web"], web_audited=name == "agy")
     return canaries.require(label, name, build, contract)
 
 
@@ -739,7 +739,8 @@ def behaviour(name, policy, calls, native):
     used, web, services, outside = [], [], [], []
     for call in calls:
         tool = call.get("name") or call.get("type", "")
-        used.append(tool)
+        if not (policy["web"] and WEB_TOOLS.search(tool)):
+            used.append(tool)
         if DELEGATION.search(tool):
             raise RuntimeError(
                 f"the seat delegated to another agent ({tool}), whose model "
@@ -751,7 +752,7 @@ def behaviour(name, policy, calls, native):
         command_text = str(call.get("command", ""))
         if tool == "run_command":
             command_text += json.dumps(params)
-        if policy["tools"] != "research" and (
+        if not policy["web"] and (
             WEB_TOOLS.search(tool) or NETWORK_COMMAND.search(command_text)
         ):
             web.append(tool)

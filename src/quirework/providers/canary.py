@@ -70,15 +70,15 @@ class Contract:
 
     A blind seat may hold none of it. A contextual review stands in the
     repository and is meant to read it and its guidance (``tree``,
-    ``context``). A research seat is meant to search the web (``web``). No
+    ``context``). A seat with its web open is meant to search it (``web``). No
     contract allows the operator's connected services (an ``mcp__`` tool, or
     any server in a Codex seat's MCP inventory), or Codex's injected
     personality.
 
     ``web_audited`` is for agy alone, which cannot be confined to a tool set
-    and holds its web tools under any flags. Its launch reads the seat's
-    transcript afterwards and refuses a run that used them, so holding them
-    is not a breach there. Claude and codex can be confined, so for them a
+    and holds its web tools under any flags. Its launch tells it the web is
+    closed, reads the seat's transcript afterwards and warns of a run that
+    used them, so holding them is not a breach there. Claude and codex can be confined, so for them a
     held web tool stays a breach whatever this says.
     """
 

@@ -16,6 +16,13 @@ DELIVERIES = ("pages", "file", "self-driven")
 READING_TASK = "write down how each chapter felt to read"
 
 
+# Every plan here hands a seat the book to read as a stranger would, so the
+# web stays closed: a reader that can search may find the book, its author
+# or its reviews, and its first impression would no longer be its own. The
+# run engine opens the web by default; these plans close it on purpose.
+READER_WEB = False
+
+
 def _resolve_reader(seat, instrument, delivery):
     """Pick a preset's questions, and refuse ones written for another delivery.
 
@@ -120,6 +127,7 @@ def book(
     policy = dict(
         tools="none" if delivery == "pages" and harness != "agy" else "read",
         filesystem="audited" if harness == "agy" else "enforced",
+        web=READER_WEB,
     )
     # The window is no longer written down here: the policy default asks for
     # the resolved model's own ceiling, for every harness, and preparation
@@ -366,6 +374,7 @@ Each reaction file contains exactly these headings and nothing else:
                 policy=dict(
                     tools="write",
                     filesystem="audited" if harness == "agy" else "enforced",
+                    web=READER_WEB,
                     allow_compaction=False,
                     read_roots=[str(mount)],
                     read_root_digests={str(mount): pinned},
@@ -543,6 +552,7 @@ def bundle(
                 "policy": {
                     "filesystem": "audited" if harness == "agy" else "enforced",
                     "tools": "write",
+                    "web": READER_WEB,
                 },
                 "turns": [
                     {

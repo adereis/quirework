@@ -864,41 +864,39 @@ def test_the_rounds_command_reports_a_held_round(prepared, monkeypatch, capsys):
     assert "stopped: held on bo-larke" in out
 
 
-def _research_plan(plan, harness, tools="research"):
+def _web_plan(plan, harness, **fields):
     supplied = read(plan)
     supplied["harness"] = "codex"
-    supplied["seats"][1].update({"tools": tools, "harness": harness})
+    supplied["seats"][1].update({"harness": harness, **fields})
     write(plan, supplied)
     return plan
 
 
-def test_a_research_seat_is_launched_with_the_web_and_marked_on_the_board(
-    plan, tmp_path
-):
-    """The digest's "[can search the web]" mark is a claim to the other seats.
-    It used to be read off the plan and never reach the launcher, so a room
-    could be told a colleague checked a source through a seat that had no
-    way to."""
+def test_a_seat_with_the_web_closed_is_launched_without_it_and_marked(plan, tmp_path):
+    """The web is open by default, so the board marks the exception: a claim
+    from a "[no web]" seat rests on the brief alone. The mark is read from
+    the same config the launcher builds from, so it cannot claim a closure
+    the seat did not have."""
     root = tmp_path / "room"
-    room.prepare(_research_plan(plan, "codex"), root, resolve_models=False)
+    room.prepare(_web_plan(plan, "codex", web=False), root, resolve_models=False)
     _, frozen = room.load(root)
     bo = next(s for s in frozen["seats"] if s["id"] == "bo-larke")
-    assert bo["config"]["tools"] == "research"
+    assert bo["config"]["web"] is False
     # An unresolved config carries no catalog ceiling; supply the one the
     # driver insists on so the command can be built at all.
     ceiling = {"max_context_window": 400_000}
     args, _ = room.drivers.command({**bo["config"], **ceiling}, tmp_path, "Check it.")
-    assert 'web_search="live"' in args
-    ana = next(s for s in frozen["seats"] if s["id"] == "ana-pell")
-    assert ana["config"]["tools"] == "write"
-    args, _ = room.drivers.command({**ana["config"], **ceiling}, tmp_path, "Write it.")
     assert 'web_search="disabled"' in args
+    ana = next(s for s in frozen["seats"] if s["id"] == "ana-pell")
+    assert ana["config"]["web"] is True
+    args, _ = room.drivers.command({**ana["config"], **ceiling}, tmp_path, "Write it.")
+    assert 'web_search="live"' in args
     post(root, "ana-pell", "Ana opens.")
-    post(root, "bo-larke", "Bo cites a source.")
+    post(root, "bo-larke", "Bo argues from the brief.")
     room.promote(root, 1)
     digest = (root / "board" / "rounds" / "r001" / "digest.md").read_text()
-    assert "(bo-larke)  [can search the web]" in digest
-    assert "(ana-pell)  [can search the web]" not in digest
+    assert "(bo-larke)  [no web]" in digest
+    assert "(ana-pell)  [no web]" not in digest
 
 
 def test_a_room_turn_records_its_seat_before_the_process_starts(
@@ -1067,15 +1065,26 @@ def test_an_unknown_persona_is_refused_with_the_ones_that_exist(plan, tmp_path):
         room.prepare(plan, tmp_path / "room", resolve_models=False)
 
 
-def test_a_research_seat_is_refused_where_it_cannot_be_enforced(plan, tmp_path):
-    with pytest.raises(ValueError, match="agy cannot confine"):
+def test_an_agy_seat_with_the_web_closed_is_told_and_audited(plan, tmp_path):
+    root = tmp_path / "room"
+    room.prepare(_web_plan(plan, "agy", web=False), root, resolve_models=False)
+    _, frozen = room.load(root)
+    bo = next(s for s in frozen["seats"] if s["id"] == "bo-larke")
+    args, _ = room.drivers.command(bo["config"], tmp_path, "Check it.")
+    assert "Use no web search" in args[args.index("--print") + 1]
+
+
+def test_a_retired_or_unknown_tool_policy_is_refused(plan, tmp_path):
+    with pytest.raises(ValueError, match="research.*retired.*web = false"):
         room.prepare(
-            _research_plan(plan, "agy"), tmp_path / "room", resolve_models=False
+            _web_plan(plan, "codex", tools="research"),
+            tmp_path / "room",
+            resolve_models=False,
         )
     with pytest.raises(ValueError, match="tools must be one of"):
         room.prepare(
-            _research_plan(plan, "codex", "browse"),
-            tmp_path / "room",
+            _web_plan(plan, "codex", tools="browse"),
+            tmp_path / "room2",
             resolve_models=False,
         )
 

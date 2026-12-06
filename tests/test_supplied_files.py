@@ -320,5 +320,8 @@ def test_a_whole_book_bundle_hands_chapters_over_as_files(tmp_path):
     plans.bundle(artifact, out, harness="claude", model="fixture", prompt_file=prompt)
     (seat,) = json.loads(out.read_text())["seats"]
     assert seat["policy"]["tools"] == "write"
+    # A reader of the book as a stranger would read it never gets the web,
+    # where it could find the book, its author or its reviews.
+    assert seat["policy"]["web"] is False
     assert seat["turns"][0]["materials"][0]["delivery"] == "file"
     assert seat["turns"][0]["outputs"] == ["drafts/review.md"]

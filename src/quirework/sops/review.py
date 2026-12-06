@@ -56,6 +56,7 @@ from quirework.sops import quotes
 from quirework.providers import quota
 from quirework.providers import replies
 from quirework.providers import models as drivers
+from quirework.providers.harness import WEB_TOOLS as harness_web
 from quirework.project import current_project
 from quirework.runs import feed
 from quirework.runs import storage
@@ -436,49 +437,21 @@ def codex_sandbox(jailed):
     return "danger-full-access" if jailed else "workspace-write"
 
 
-# What a reviewer may reach beyond the repository and its own report.
-# `research` adds the harness's web search and page fetch; `review` withholds
-# them. A review is contextual, never a blind read: it has the whole
-# repository, and nothing it might find on the web is a first impression to
-# protect. So a new run gets the web unless it asks for `review`, and a
-# reviewer that wants context, or a source checked, can look it up.
-TOOLS = ("review", "research")
-DEFAULT_TOOLS = "research"
-# What a record from before the policy existed ran with: no web.
-UNRECORDED_TOOLS = "review"
+# A review is contextual, never a blind read: it has the whole repository,
+# and nothing it might find on the web is a first impression to protect. So
+# a new run gets the harness's web search and page fetch unless it asks for
+# `--no-web`, and a reviewer that wants context, or a source checked, can
+# look it up. agy holds its web tools under any flags, so a closed web is
+# told to it in the prompt and its stream is read afterwards (`_answer`).
+NO_WEB = (
+    "\n\nUse no web search or page fetch. Work only with the repository and "
+    "the material named above.\n"
+)
 
 
-def review_tools(harness, tools=None):
-    """The tool policy a run records, refused where the runner cannot hold it.
-
-    agy cannot confine a seat to a tool set, which is why a room refuses a
-    research seat there, so an agy reviewer keeps whatever tools agy has, its
-    web tools included, under any flags. Its record therefore says
-    `unconfined` instead of claiming a policy, and an explicit `review` is
-    refused rather than recorded as true.
-    """
-    if tools is not None and tools not in TOOLS:
-        _fail(f"--tools must be one of {', '.join(TOOLS)}, not {tools!r}")
-    if harness == "agy":
-        if tools == "review":
-            _fail(
-                "agy cannot confine a reviewer to a tool set; omit --tools, "
-                "and the run records it as unconfined"
-            )
-        return "unconfined"
-    return tools or DEFAULT_TOOLS
-
-
-def recorded_tools(config):
-    """The tool policy a run actually ran with, read from its config.
-
-    A run opened since the policy existed records it. One opened before ran
-    with no web, and agy, as ever, unconfined. The new-run default is not
-    read into an old record: that would claim a policy the run never had.
-    """
-    if config.get("tools"):
-        return config["tools"]
-    return "unconfined" if config["harness"] == "agy" else UNRECORDED_TOOLS
+def web_open(config):
+    """Whether a review's web is open: on unless its run closed it."""
+    return config.get("web", True)
 
 
 def command(config, mode, session_id, report_dir, *, jailed=True):
@@ -491,8 +464,7 @@ def command(config, mode, session_id, report_dir, *, jailed=True):
     harness, model, effort = (config[k] for k in ("harness", "model", "effort"))
     # A resumed session names the version it began on; see `_turn`.
     model = config.get("model_pinned") or model
-    # A record from before the policy existed ran with no web tools.
-    research = config.get("tools") == "research"
+    research = web_open(config)
     if mode == "fork" and harness == "agy":
         _fail("agy exposes no native fork; resume the session or start a new run")
     if mode in ("resume", "fork") and not session_id:
@@ -632,8 +604,8 @@ def canary(config, label, *, jailed=True):
     A reviewer is a contextual audit, not a blind seat: it stands in the
     repository and is meant to read it and its guidance. What it may never
     hold is the operator's connected services or Codex's injected
-    personality, nor the web unless its run asked for `research` or runs
-    unconfined, and that is what its canary proves, under this module's own
+    personality, nor the web where its run closed it (agy's is audited
+    instead), and that is what its canary proves, under this module's own
     command with the canary's prompt, model and effort.
 
     ``jailed`` builds the command the reviewer will actually run, since a
@@ -645,9 +617,6 @@ def canary(config, label, *, jailed=True):
     from quirework.providers import canary as canaries
 
     harness = config["harness"]
-    # A record from before the policy existed carries none and ran without the
-    # web, so the canary proves that rather than the new-run default.
-    tools = recorded_tools(config)
 
     def build(prompt, model, workdir, session):
         twin = {
@@ -655,14 +624,15 @@ def canary(config, label, *, jailed=True):
             "model": model,
             "effort": canaries.EFFORT,
             "max_context_window": canaries.WINDOW,
-            "tools": tools,
+            "web": web_open(config),
             "codex_doc_bytes": config.get("codex_doc_bytes"),
         }
         args, _ = command(twin, "run", None, workdir, jailed=jailed)
         return canaries.Twin(args, prompt.encode())
 
-    web = tools in ("research", "unconfined")
-    contract = canaries.Contract(tree=True, context=True, web=web)
+    contract = canaries.Contract(
+        tree=True, context=True, web=web_open(config), web_audited=harness == "agy"
+    )
     return canaries.require(label, harness, build, contract)
 
 
@@ -1133,6 +1103,22 @@ def _answer(harness, config, rows, private):
             usage=result.get("usage"),
             model=result.get("model"),
         )
+        # agy cannot be told which tools to hold, so a closed web is read
+        # back from its stream: a search is a warning on a kept report.
+        if not web_open(config):
+            searched = [
+                su.get("tool_name")
+                for r in rows
+                if (su := r.get("step_update") or {}).get("step_type") == "tool"
+                and su.get("state") == "ACTIVE"
+                and harness_web.search(su.get("tool_name") or "")
+            ]
+            if searched:
+                out["warnings"].append(
+                    "Used the web while it was closed ("
+                    + ", ".join(dict.fromkeys(searched))
+                    + "); the report may draw on what it found there."
+                )
     if harness == "codex" and private is not None:
         contexts = []
         for path in (private / "sessions").rglob(f"*{out['session_id']}*.jsonl"):
@@ -1221,7 +1207,7 @@ def launch_summary(config, jailed):
     return (
         f"harness={harness} model={config.get('model_pinned') or config['model']} "
         f"effort={config['effort']} "
-        f"tools={recorded_tools(config)} "
+        f"web={'open' if web_open(config) else 'closed'} "
         f"context={window or 'default'} "
         f"compaction={guard} jailed={str(bool(jailed)).lower()} "
         f"provenance={_provenance_reach(config, jailed)}"
@@ -1254,7 +1240,7 @@ def start(
     persona="default",
     kind="consistency",
     paths=None,
-    tools=None,
+    web=True,
     provenance=False,
 ):
     """Open a review run and take its first turn."""
@@ -1274,7 +1260,7 @@ def start(
     if run.exists() and not dry_run:
         _fail(f"{run} already exists; resume it or pick another scope")
     config = drivers.resolve(harness, model, effort)
-    config = {**config, "tools": review_tools(config["harness"], tools)}
+    config = {**config, "web": web}
     if config["harness"] == "codex":
         config = {
             **config,
@@ -1532,7 +1518,7 @@ def _turn(
                 persona=persona,
                 kind=kind,
                 harness=harness,
-            )
+            ) + ("" if web_open(config) else NO_WEB)
         # A lead for the operator, never a refusal: whether a line asks for a
         # second read is the frame author's to judge.
         asked = (
@@ -2774,12 +2760,10 @@ def main(argv=None):
                 help="newline-separated target paths, including new files",
             )
             p.add_argument(
-                "--tools",
-                choices=TOOLS,
-                default=None,
-                help="research (default): the repository, the report, and web "
-                "search and fetch; review withholds the web. agy is always "
-                "unconfined",
+                "--no-web",
+                action="store_true",
+                help="close web search and page fetch (open by default); agy "
+                "is told and its stream audited instead",
             )
             p.add_argument(
                 "--provenance",
@@ -2922,7 +2906,7 @@ def main(argv=None):
                     paths=Path(args.paths_file).read_text().splitlines()
                     if args.paths_file
                     else None,
-                    tools=args.tools,
+                    web=not args.no_web,
                     provenance=args.provenance,
                 )
             if args.action == "prompt":

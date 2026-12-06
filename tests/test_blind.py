@@ -891,3 +891,25 @@ def test_a_run_without_its_switches_says_so_in_its_receipt(tmp_path):
     assert blind.cmd_run([*argv, "--unswitched", "--", "true"]) == 0
     receipt = json.loads((tmp_path / "run.blind-receipt.json").read_text())
     assert list(receipt["unswitched"]) == ["codex"]
+
+
+def test_a_hand_written_command_proves_agy_with_its_web_audited():
+    contract = blind.HAND_WRITTEN()
+    assert not contract.web and not contract.tree and not contract.context
+    assert contract.web_audited
+
+
+def test_agy_web_use_is_read_from_its_transcripts_since_the_run_began(tmp_path):
+    home = tmp_path / "agy"
+    logs = home / "antigravity-cli/brain/{}/.system_generated/logs"
+    old = Path(str(logs).format("old"))
+    new = Path(str(logs).format("new"))
+    for path, tool in ((old, "search_web"), (new, "read_url_content")):
+        path.mkdir(parents=True)
+        (path / "transcript_full.jsonl").write_text(
+            json.dumps({"tool_calls": [{"name": tool}, {"name": "view_file"}]})
+            + "\nnot json\n"
+        )
+    os.utime(old / "transcript_full.jsonl", (1_000, 1_000))
+    assert blind.agy_web_use(home, since=2_000) == ["read_url_content"]
+    assert blind.agy_web_use(tmp_path / "absent", since=0) == []

@@ -292,12 +292,29 @@ def test_only_the_launchers_that_audit_agy_accept_its_web_tools(project, monkeyp
         canary, "require", lambda label, runner, build, contract: seen.append(contract)
     )
     for name in ("agy", "codex"):
-        harness.canary({"harness": name}, {"tools": "write"}, "seat")
-        models.canary({"harness": name, "tools": "write"}, "writer")
+        harness.canary({"harness": name}, {"tools": "write", "web": False}, "seat")
+        models.canary({"harness": name, "tools": "write", "web": False}, "writer")
     agy_seat, agy_writer, codex_seat, codex_writer = seen
     assert agy_seat.web_audited and agy_writer.web_audited
     assert not codex_seat.web_audited and not codex_writer.web_audited
     assert not any(c.web for c in seen)
+
+
+def test_a_run_seats_canary_launches_with_the_seats_web(project, tmp_path, monkeypatch):
+    """The twin is built by the seat's own command; a twin without the web
+    switch once crashed every run seat's canary before it launched."""
+    from quirework.providers import harness
+
+    built = {}
+
+    def require(label, runner, build, contract):
+        built[contract.web] = build("prompt", "canary-model", tmp_path, "s").argv
+
+    monkeypatch.setattr(canary, "require", require)
+    for web in (True, False):
+        harness.canary({"harness": "codex"}, {"tools": "write", "web": web}, "seat")
+    assert 'web_search="live"' in built[True]
+    assert 'web_search="disabled"' in built[False]
 
 
 def test_claude_holding_more_than_its_tools_list_is_a_breach(project):
@@ -444,10 +461,11 @@ def test_every_codex_seat_turns_off_what_codex_leaves_on(project, tmp_path):
             0
         ],
     }
-    for tools in ("none", "read", "write", "research"):
-        built[f"engine, {tools}"] = harness.command(
-            config, policy({"tools": tools}), "start", "s", "p", [], []
-        )[0]
+    for tools in ("none", "read", "write"):
+        for web in (True, False):
+            built[f"engine, {tools}, web {web}"] = harness.command(
+                config, policy({"tools": tools, "web": web}), "start", "s", "p", [], []
+            )[0]
     wanted = blind.CODEX_SEAT[1::2]
     assert "features.apps=false" in wanted
     assert "features.plugins=false" in wanted

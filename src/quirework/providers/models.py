@@ -406,9 +406,15 @@ def window_flags(config):
 PINNED_WINDOW = ("claude", "codex")
 
 
-# What a seat may do beyond reading its packet. `write` is the floor,
-# `research` adds the web, and `workbench` adds a shell to that.
-TOOL_POLICIES = ("write", "research", "workbench")
+# What a seat may do beyond reading its packet. `write` is the floor and
+# `workbench` adds a shell. The web is a switch of its own (`web`), on
+# unless the assignment closes it.
+TOOL_POLICIES = ("write", "workbench")
+
+
+def web_open(config):
+    """Whether a writer's web is open: on unless its config closes it."""
+    return config.get("web", True)
 
 
 def window_assurance(harness):
@@ -433,18 +439,26 @@ def command(config, workspace, prompt, *, manual=False, resume=None):
     # between turns while its receipt still read as the same seat.
     model = config.get("model_pinned") or model
     tools = config.get("tools", "write")
+    if tools == "research":
+        raise ValueError(
+            'tools = "research" is retired: the web is its own switch, on by '
+            'default; write tools = "write" (web = false closes it)'
+        )
     if tools not in TOOL_POLICIES:
         raise ValueError(f"tools must be one of {TOOL_POLICIES}, not {tools!r}")
-    # `workbench` is `research` plus a shell: the roundtable's seats speak
-    # through a command in their workspace, and a seat that cannot run it
-    # cannot post. It is also the one policy Antigravity can honour, because
-    # it confines nothing that agy could otherwise have used.
+    # `workbench` adds a shell: the roundtable's seats speak through a
+    # command in their workspace, and a seat that cannot run it cannot post.
     workbench = tools == "workbench"
-    research = tools == "research" or workbench
+    web = web_open(config)
     if resume and manual:
         raise ValueError("resume the writer automatically or relaunch it by hand")
-    if tools == "research" and harness == "agy":
-        raise ValueError("agy cannot confine a seat to a tool set")
+    # agy holds its web tools under any flags, so a closed web is told to it
+    # here and its transcript is read afterwards (`receipt`).
+    if not web:
+        prompt += (
+            "\n\nUse no web search or page fetch. Work only with the material "
+            "you were given.\n"
+        )
     if harness == "codex":
         args = ["codex"] + (
             []
@@ -467,13 +481,13 @@ def command(config, workspace, prompt, *, manual=False, resume=None):
             "-c",
             'model_verbosity="high"',
             "-c",
-            'web_search="live"' if research else 'web_search="disabled"',
+            'web_search="live"' if web else 'web_search="disabled"',
             # Codex's own sandbox cuts a shell command off the network even
-            # where the jail around it does not. A workbench seat was
-            # promised the network, not only the built-in search tool.
+            # where the jail around it does not. A workbench seat with the
+            # web open was promised the network, not only the search tool.
             *(
                 ["-c", "sandbox_workspace_write.network_access=true"]
-                if workbench
+                if workbench and web
                 else []
             ),
             "-c",
@@ -499,7 +513,7 @@ def command(config, workspace, prompt, *, manual=False, resume=None):
         tools = (
             "Read,Write,Edit,Glob,Grep"
             + (",Bash" if workbench else "")
-            + (",WebSearch,WebFetch" if research else "")
+            + (",WebSearch,WebFetch" if web else "")
         )
         args = [
             "claude",
@@ -569,16 +583,15 @@ def canary(config, label):
             "model": model,
             "effort": canaries.EFFORT,
             "tools": tools,
+            "web": web_open(config),
             "max_context_window": canaries.WINDOW,
         }
         args, payload = command(twin, workdir, prompt)
         return canaries.Twin(args, payload)
 
     # agy keeps its web tools under any flags; the writer's transcript is read
-    # afterwards and a run that used them outside a workbench is refused.
-    contract = canaries.Contract(
-        web=tools in ("research", "workbench"), web_audited=harness == "agy"
-    )
+    # afterwards and a run that used them with the web closed is warned of.
+    contract = canaries.Contract(web=web_open(config), web_audited=harness == "agy")
     return canaries.require(label, harness, build, contract)
 
 
@@ -1275,10 +1288,10 @@ def receipt(config, record, private, *, manual=False, resumed=None):
         # read afterwards instead. A sub-agent puts a model the receipt
         # cannot name into the draft, and fails it. Anything else the
         # assignment left closed is a warning on a draft that is kept: the
-        # web outside a workbench, the browser, MCP servers, messaging, and
+        # web where it was closed, the browser, MCP servers, messaging, and
         # images the seat was not asked for.
         closed = r"browser|mcp|send_message"
-        if config.get("tools") != "workbench":
+        if not web_open(config):
             closed += r"|search_web|url"
         for row in native_rows:
             for call in row.get("tool_calls", []):

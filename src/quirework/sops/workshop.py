@@ -219,6 +219,11 @@ def prepare(plan_path, destination, *, resolve_models=True):
         item["capabilities"] = list(
             item.get("capabilities", plan.get("capabilities", []))
         )
+        # The web is open unless the plan or the writer closes it. Writers
+        # never see each other's drafts; the web shows them none either.
+        item["web"] = item.get("web", plan.get("web", True))
+        if type(item["web"]) is not bool:
+            raise ValueError("writer web must be true or false")
         unknown = set(item["capabilities"]) - {"image-generation"}
         if unknown:
             raise ValueError(f"unsupported capabilities: {sorted(unknown)}")
@@ -446,7 +451,8 @@ def _prepare_writer(root, plan, item):
     text += "".join(f"- {work / entry['path']}\n" for entry in plan["outputs"])
     text += (
         "\nWork with the supplied material. Stay inside this workspace; use no\n"
-        "web, external services or other agents. Inputs are read-only.\n"
+        + ("" if item.get("web", True) else "web, ")
+        + "external services or other agents. Inputs are read-only.\n"
         "Write your contribution in drafts/. Keep any further alternatives\n"
         "as separate files. Finish the assignment without asking for approval.\n"
     )
@@ -1042,6 +1048,7 @@ BRIEF_CONFIG = (
     "requested_model",
     "requested_effort",
     "capabilities",
+    "web",
     "retry_of",
 )
 

@@ -146,6 +146,25 @@ def test_a_changed_input_entry_or_plan_is_refused(experiment):
         workshop.load(experiment)
 
 
+def test_writers_have_the_web_unless_the_plan_closes_it(project, tmp_path):
+    open_run = tmp_path / "open"
+    open_run.mkdir()
+    frozen = workshop.prepare(
+        plan_at(open_run, project), open_run / "run", resolve_models=False
+    )
+    assert all(w["web"] is True for w in frozen["writers"])
+    start = (open_run / "run/writers/plover/START.md").read_text()
+    assert "use no\nexternal services" in start and "web, external" not in start
+    closed = tmp_path / "closed"
+    closed.mkdir()
+    frozen = workshop.prepare(
+        plan_at(closed, project, web=False), closed / "run", resolve_models=False
+    )
+    assert all(w["web"] is False for w in frozen["writers"])
+    start = (closed / "run/writers/curlew/START.md").read_text()
+    assert "use no\nweb, external services" in start
+
+
 def test_missing_required_reading_leaves_no_experiment_behind(project, tmp_path):
     plan = plan_at(tmp_path, project, required_reads=["notebook/absent.md"])
     with pytest.raises(ValueError, match="required reading is absent"):

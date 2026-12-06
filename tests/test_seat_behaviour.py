@@ -12,7 +12,7 @@ from quirework.providers import harness
 
 
 def policy(**fields):
-    return {"tools": "read", "read_roots": [], **fields}
+    return {"tools": "read", "web": False, "read_roots": [], **fields}
 
 
 def test_a_seat_that_kept_to_its_policy_has_nothing_to_report():
@@ -44,9 +44,14 @@ def test_a_network_command_counts_as_the_web():
     assert any(w.startswith("Used the web while it was closed") for w in warnings)
 
 
-def test_the_web_under_research_is_no_warning():
+def test_the_web_while_open_is_no_warning():
     calls = [{"name": "WebFetch", "input": {"url": "https://x.test"}}]
-    assert harness.behaviour("claude", policy(tools="research"), calls, []) == []
+    assert harness.behaviour("claude", policy(web=True), calls, []) == []
+
+
+def test_web_tools_under_no_tools_with_the_web_open_are_no_warning():
+    calls = [{"name": "WebSearch", "input": {"query": "kettles"}}]
+    assert harness.behaviour("claude", policy(tools="none", web=True), calls, []) == []
 
 
 def test_a_connected_service_is_a_warning():

@@ -60,6 +60,10 @@ AUTH_CONTINUATION = "auth"
 AUTH_CONTINUATION_CAP = 2
 POLICY = dict(
     tools="none",
+    # The web is on unless a plan closes it. Seats are trusted, and most
+    # want to look a source up; a plan closes it where an independent
+    # opinion needs it closed, as a blind reader's does (`publish.plans`).
+    web=True,
     system_prompt=None,
     filesystem="enforced",
     allow_compaction=False,
@@ -159,9 +163,17 @@ def policy(value):
     if not isinstance(value, dict) or set(value) - set(POLICY):
         raise ValueError(f"policy fields: {sorted(POLICY)}")
     p = dict(POLICY, **value)
-    if p["tools"] not in ("none", "read", "write", "research") or p[
-        "filesystem"
-    ] not in ("enforced", "audited"):
+    if p["tools"] == "research":
+        raise ValueError(
+            'tools = "research" is retired: the web is its own switch, on by '
+            'default; write tools = "read" (web = false closes it)'
+        )
+    if type(p["web"]) is not bool:
+        raise ValueError("web must be true or false")
+    if p["tools"] not in ("none", "read", "write") or p["filesystem"] not in (
+        "enforced",
+        "audited",
+    ):
         raise ValueError("invalid tools/filesystem policy")
     if p["system_prompt"] is not None and not isinstance(p["system_prompt"], str):
         raise ValueError("system_prompt must be text or null")
