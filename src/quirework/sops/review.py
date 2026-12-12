@@ -1093,6 +1093,8 @@ def _answer(harness, config, rows, private):
         if len(results) != 1:
             _fail("agy has no unique final result; inspect events and stderr")
         result = results[0]
+        if refused := drivers.agy_refused(rows):
+            _fail(refused)
         if result.get("status") not in ("SUCCESS", "COMPLETED", "DONE"):
             _fail(f"agy result status: {result.get('status')}")
         ids = {r["conversation_id"] for r in rows if r.get("conversation_id")}

@@ -694,6 +694,14 @@ RUNNERS = {
             "~/.gemini/google_accounts.json",
             "~/.gemini/settings.json",
             "~/.gemini/installation_id",
+            # Where agy keeps its login when the keyring cannot hold it. Seen
+            # on agy 1.5.29 with oo7-daemon: the keyring read fails ("Unknown
+            # object '/org/freedesktop/secrets/prompt/p0'"), agy falls back to
+            # this file, and a jail without it reads as signed out. Bound
+            # read-only like the rest, so a seat that refreshes the token
+            # cannot save it back and goes on with the copy in memory; Google
+            # keeps the refresh token, so the operator's file stays good.
+            "~/.gemini/antigravity-cli/antigravity-oauth-token",
         ),
         probes=(
             # The one probe that CANNOT be run offline: agy refreshes its
@@ -1292,6 +1300,28 @@ def _require_canary(runners, canary) -> None:
         )
 
 
+def _clear_credential_stubs(runner: Runner, private: Path, bound) -> None:
+    """Remove the empty mount points a credential bind left in a private home.
+
+    bwrap makes an empty file in the private home to bind a credential over,
+    and the file stays after the jail exits. While the host keeps the
+    credential, every launch binds it again and the stub is never seen. Once
+    the host stops keeping it, as agy does with its token file when its
+    keyring starts working, the next seat would find an empty login file
+    where none should be. Only an empty regular file that this launch does
+    not bind over is removed; a file the runner wrote has content, and
+    directories are the runner's own.
+    """
+    home = _expand(runner.home)
+    for c in runner.creds:
+        cred = _expand(c)
+        if cred in bound or not cred.is_relative_to(home):
+            continue
+        stub = private / cred.relative_to(home)
+        if stub.is_file() and not stub.is_symlink() and not stub.stat().st_size:
+            stub.unlink()
+
+
 def jail_argv(
     run_dir: Path,
     allow=(),
@@ -1379,8 +1409,13 @@ def jail_argv(
             elif stale.is_dir():
                 shutil.rmtree(stale)
             argv += ["--size", str(TMPFS_BYTES), "--tmpfs", str(_expand(r.home) / rel)]
-        if bind_credentials:
-            creds += [_expand(c) for c in r.creds if _expand(c).exists()]
+        bound = (
+            [_expand(c) for c in r.creds if _expand(c).exists()]
+            if bind_credentials
+            else []
+        )
+        creds += bound
+        _clear_credential_stubs(r, private, bound)
     binds, _ = runner_binds(runners)
     for p in binds + creds + [_expand(str(a)) for a in allow]:
         argv += ["--ro-bind", str(p), str(p)]

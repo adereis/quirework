@@ -604,6 +604,8 @@ def receipt(config, policy, record, private, established=None):
             raise RuntimeError("Claude MCP/style configuration drift")
     else:
         results = [r["result"] for r in stream if r.get("event") == "result"]
+        if refused := workshop_drivers.agy_refused(stream):
+            raise RuntimeError(refused)
         ids = {r["conversation_id"] for r in stream if r.get("conversation_id")}
         if (
             len(results) != 1

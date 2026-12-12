@@ -306,6 +306,8 @@ def require(
             f"{label}: cannot read `{runner} --version`, so nothing can say "
             f"which release this seat would run"
         )
+    if runner == "agy":
+        agy_login(label)
     model = model or model_for(runner, label)
     placeholder = build(
         _PLACEHOLDER["prompt"], model, _PLACEHOLDER["workdir"], _PLACEHOLDER["session"]
@@ -357,6 +359,79 @@ def require(
         _write(entries)
         print(f"canary: {runner} {version} is blind", file=sys.stderr, flush=True)
         return entry
+
+
+_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def _said(text: str) -> str:
+    """The line of agy's output worth quoting: the one about signing in, if
+    any, else the first with words, with spinner frames and escapes dropped."""
+    lines = [
+        _ESCAPE.sub("", line.split("\r")[-1]).strip() for line in text.splitlines()
+    ]
+    lines = [line for line in lines if any(c.isalnum() for c in line)]
+    from quirework.providers import models
+
+    return next(
+        (line for line in lines if models.AGY_SIGN_IN.search(line)),
+        lines[0] if lines else "",
+    )
+
+
+def agy_login(label: str) -> str:
+    """Refuse an agy launch whose jail cannot sign in, before any model call.
+
+    A login the host has can still be missing inside the jail: a keyring the
+    proxied bus cannot read, a token file the jail does not bind. agy then
+    stops the turn in under a second with "authentication required" and no
+    conversation. `agy usage` reads the account's quota without calling a
+    model, so it is asked first, in a jail built as a seat's is, and a
+    signed-out answer refuses the launch with agy's words and the fix. It
+    costs a network call and about two seconds. Any other outcome returns a
+    word on what was found and lets the launch go on, because the turn itself
+    says more than this check can.
+
+    ``QUIREWORK_CANARY=0`` skips it, since it would reach a real account, as
+    it forbids the canary itself; the turn's own receipt still names a
+    sign-in refusal (``models.agy_refused``).
+    """
+    if os.environ.get("QUIREWORK_CANARY") == "0" or blind.backend_error():
+        return "unchecked"
+    from quirework.providers import models
+
+    workdir = Path(tempfile.mkdtemp(prefix=".login-", dir=blind.ensure_neutral_cwd()))
+    try:
+        with blind.session_bus(["agy"]) as bus:
+            argv = blind.jail_argv(
+                workdir, runners=["agy"], bus=bus, canary=blind.PROBE
+            )
+            proc = subprocess.run(
+                [*argv, "agy", "usage"],
+                capture_output=True,
+                text=True,
+                timeout=90,
+                cwd=str(workdir),
+                stdin=subprocess.DEVNULL,
+                pass_fds=bus.pass_fds if bus else (),
+            )
+    except (OSError, subprocess.TimeoutExpired, blind.BlindnessError) as exc:
+        return f"unconfirmed: `agy usage` did not finish in the jail ({exc})"
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+        blind.discard_state_root(workdir)
+    if proc.returncode == 0:
+        return "confirmed"
+    said = _said((proc.stdout or "") + "\n" + (proc.stderr or ""))
+    if models.AGY_SIGN_IN.search(said):
+        raise CanaryError(
+            f"{label}: agy is not signed in where its seats run: `agy usage` in "
+            f'the jail said "{said}". Nothing was launched and no model was '
+            f"called. {models.AGY_LOGIN_FIX}"
+        )
+    return f"unconfirmed: `agy usage` exited {proc.returncode}" + (
+        f": {said}" if said else ""
+    )
 
 
 def run(

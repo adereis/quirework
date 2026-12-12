@@ -652,3 +652,68 @@ def test_the_retired_validation_record_is_refused(tmp_path):
     settings = {"providers": {"validation_record": "validated.json"}}
     with pytest.raises(ConfigurationError, match="validation_record is retired"):
         Project.from_settings(tmp_path, settings)
+
+
+@pytest.fixture
+def jailed_usage(tmp_path, monkeypatch):
+    """`agy usage` in a jail, answered here: no bus, no jail, no account."""
+    monkeypatch.delenv("QUIREWORK_CANARY", raising=False)
+    monkeypatch.setattr(blind, "backend_error", lambda: None)
+    monkeypatch.setattr(blind, "ensure_neutral_cwd", lambda: tmp_path)
+    monkeypatch.setattr(blind, "session_bus", lambda runners: nullcontext(None))
+    monkeypatch.setattr(blind, "jail_argv", lambda *a, **k: ["bwrap", "--"])
+    asked, said = [], {}
+
+    def answer(argv, **kwargs):
+        asked.append(argv)
+        return subprocess.CompletedProcess(argv, said["code"], said["out"], "")
+
+    monkeypatch.setattr(canary.subprocess, "run", answer)
+
+    def reply(code, out):
+        said.update(code=code, out=out)
+        return asked
+
+    return reply
+
+
+def test_a_signed_out_agy_is_refused_before_any_model_call(jailed_usage):
+    asked = jailed_usage(
+        1,
+        "\r⠋ Fetching\r\x1b[2KError: Please sign in to view account usage.\n",
+    )
+    with pytest.raises(canary.CanaryError) as refused:
+        canary.agy_login("seat a")
+    said = str(refused.value)
+    assert asked == [["bwrap", "--", "agy", "usage"]], "asked inside the jail"
+    assert '"Error: Please sign in to view account usage."' in said
+    assert "no model was called" in said and "Run `agy` once to sign in" in said
+
+
+def test_an_agy_login_check_without_a_verdict_lets_the_launch_go_on(jailed_usage):
+    jailed_usage(0, "Gemini 4: 12% used\n")
+    assert canary.agy_login("seat a") == "confirmed"
+    jailed_usage(2, "network unreachable\n")
+    assert canary.agy_login("seat a") == (
+        "unconfirmed: `agy usage` exited 2: network unreachable"
+    )
+
+
+def test_the_agy_login_check_never_runs_with_canaries_off(monkeypatch):
+    """A test suite switches canaries off so nothing reaches a real account."""
+    monkeypatch.setenv("QUIREWORK_CANARY", "0")
+    monkeypatch.setattr(
+        canary.subprocess, "run", lambda *a, **k: pytest.fail("reached agy")
+    )
+    assert canary.agy_login("seat a") == "unchecked"
+
+
+def test_every_agy_launch_checks_its_login_first(project, runs, monkeypatch):
+    """Even one whose canary already passed: a login can lapse after."""
+    checked = []
+    monkeypatch.setattr(canary, "agy_login", lambda label: checked.append(label))
+    canary.require("seat a", "agy", seat())
+    canary.require("seat b", "agy", seat())
+    canary.require("seat c", "claude", seat())
+    assert checked == ["seat a", "seat b"]
+    assert len(runs) == 2, "one canary per runner; the second agy launch reused it"

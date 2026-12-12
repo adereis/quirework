@@ -123,3 +123,42 @@ def test_usage_keyed_by_the_undated_version_still_counts(tmp_path):
     receipt = harness.receipt(CONFIG, POLICY, record, private)
     assert receipt["model"] == "fixture-model-20250101"
     assert receipt["cost_usd"] == 0.25
+
+
+SIGNED_OUT = dict(
+    event="result",
+    result=dict(
+        conversation_id="",
+        status="ERROR",
+        response="",
+        error="authentication failed or timed out",
+        usage=dict(input_tokens=0, output_tokens=0),
+    ),
+)
+
+
+def test_a_turn_agy_refused_before_any_conversation_says_why():
+    """No conversation means no model was called; the receipt says so in
+    agy's words, with the fix when they are about the login."""
+    from quirework.providers import models
+
+    said = models.agy_refused([SIGNED_OUT])
+    assert "no model was called: authentication failed or timed out" in said
+    assert "Run `agy` once to sign in" in said
+    other = dict(event="result", result=dict(status="ERROR", error="disk full"))
+    assert models.agy_refused([other]).endswith("disk full")
+    # A turn that opened a conversation is judged by the rest of its receipt.
+    assert models.agy_refused([dict(conversation_id="c1"), SIGNED_OUT]) is None
+    done = dict(event="result", result=dict(conversation_id="c1", status="SUCCESS"))
+    assert models.agy_refused([done]) is None
+
+
+def test_a_signed_out_agy_run_turn_fails_with_the_sign_in(tmp_path):
+    record = tmp_path / "attempt"
+    record.mkdir()
+    (record / "events.jsonl").write_text(json.dumps(SIGNED_OUT) + "\n")
+    config = dict(harness="agy", model="gemini-9-hydrogen-low", effort="low")
+    with pytest.raises(RuntimeError, match="not signed in where this seat runs"):
+        harness.receipt(config, POLICY, record, tmp_path / "private")
+    # The same record is one `retry` resubmits: nothing was answered.
+    assert harness.rejected_without_answer("agy", record)

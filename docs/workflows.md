@@ -1407,6 +1407,17 @@ and it says nothing about how the answer should be read. Without
 `xdg-dbus-proxy` an Antigravity seat is refused rather than run with a
 wider bus.
 
+When agy cannot read its keyring, it keeps its login in a token file,
+`~/.gemini/antigravity-cli/antigravity-oauth-token`, and the jail binds
+that file read-only where the machine has one, as it binds Codex's
+login. A seat that refreshes the token cannot save it back, and goes on
+with the copy in memory. Before every Antigravity launch, `agy usage` is
+asked inside a jail built as the seat's. It reads the account without
+calling a model, so a seat that would not be signed in is refused before
+its turn, with agy's own words and the fix. A turn agy refuses before
+opening a conversation says the same in its receipt, rather than
+reporting a record with no session.
+
 The jail does not cut off the network, because a seat needs it to reach
 its provider. Anything listening on the machine, such as a container
 socket or a local server, is reachable from inside.

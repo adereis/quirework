@@ -106,6 +106,39 @@ def test_credentials_are_bound_after_the_private_home(tmp_path, monkeypatch):
     assert argv.index(str(cred)) > home_at
 
 
+def test_agys_token_file_is_one_of_its_credentials():
+    """agy falls back to this file when its keyring cannot be read, and a
+    jail without it reads as signed out."""
+    agy = blind.RUNNERS["agy"]
+    assert "~/.gemini/antigravity-cli/antigravity-oauth-token" in agy.creds
+    assert agy.login == "keyring", "bound where present, never required"
+
+
+def test_an_empty_credential_stub_goes_once_the_host_lacks_the_file(
+    tmp_path, monkeypatch
+):
+    """bwrap leaves an empty mount point in the private home, and a later
+    launch without the credential would find an empty login file there."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    runner = blind.RUNNERS["agy"]
+    private = tmp_path / "private"
+    token = private / "antigravity-cli" / "antigravity-oauth-token"
+    token.parent.mkdir(parents=True)
+    token.touch()
+    written = private / "oauth_creds.json"
+    written.write_text("{}")
+    blind._clear_credential_stubs(runner, private, [])
+    assert not token.exists()
+    assert written.exists(), "a file with content is the runner's, not a stub"
+    assert token.parent.is_dir(), "directories are the runner's own"
+
+    # A stub this launch binds over is its mount point, and stays.
+    token.touch()
+    bound = [blind._expand("~/.gemini/antigravity-cli/antigravity-oauth-token")]
+    blind._clear_credential_stubs(runner, private, bound)
+    assert token.exists()
+
+
 # --------------------------------------------------------------------------- #
 # runner detection
 # --------------------------------------------------------------------------- #

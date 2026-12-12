@@ -750,6 +750,42 @@ def compaction_events(rows):
 AGY_CHECKPOINT = "checkpoint"
 
 
+# agy refuses a turn it cannot sign in for before it opens a conversation:
+# its result is an ERROR with an empty conversation id, and its own words
+# ("authentication required. Run 'agy' to log in") go to stderr. Read as a
+# receipt, that is only "no conversation", which sends the operator after a
+# broken record when the fix is a sign-in.
+AGY_SIGN_IN = re.compile(r"sign in|log in|authenticat|not logged", re.I)
+AGY_LOGIN_FIX = (
+    "agy keeps its login in the login keyring, or in "
+    "~/.gemini/antigravity-cli/antigravity-oauth-token when the keyring cannot "
+    "be read, and the jail gives the seat both. Run `agy` once to sign in, "
+    "then retry the turn"
+)
+
+
+def agy_refused(rows):
+    """Why agy refused a turn before opening a conversation, or ``None``.
+
+    ``rows`` are the turn's stream events. A turn that opened no conversation
+    called no model, so the reason says so and quotes agy's own error, with
+    the sign-in fix when the error is about the login.
+    """
+    results = [r["result"] for r in rows if r.get("event") == "result"]
+    if len(results) != 1 or results[0].get("status") != "ERROR":
+        return None
+    if results[0].get("conversation_id") or any(r.get("conversation_id") for r in rows):
+        return None
+    said = str(results[0].get("error") or "").strip() or "agy gave no reason"
+    reason = (
+        "agy refused the turn before opening a conversation, so no model was "
+        f"called: {said}"
+    )
+    if AGY_SIGN_IN.search(said):
+        reason += f". agy is not signed in where this seat runs. {AGY_LOGIN_FIX}"
+    return reason
+
+
 # agy cuts a user message it finds too long, and the model then reads only
 # the part before the cut, followed by agy's note that it was truncated. The
 # cut is kept in agy's own transcript, in the step holding the message; the
@@ -1303,6 +1339,8 @@ def receipt(config, record, private, *, manual=False, resumed=None):
             result = results[0]
             if result.get("status") not in ("SUCCESS", "COMPLETED", "DONE", "ERROR"):
                 raise RuntimeError(f"agy result status: {result.get('status')}")
+            if refused := agy_refused(rows):
+                raise RuntimeError(refused)
             ids = {r["conversation_id"] for r in rows if r.get("conversation_id")}
             if len(ids) != 1:
                 raise RuntimeError("agy has no unique conversation ID")
