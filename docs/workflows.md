@@ -230,8 +230,8 @@ The model is an explicit choice, and it is best named by family: `opus`,
 Preparation resolves a family to the newest version that harness's own
 catalog lists and freezes it, so a plan written today picks up next
 month's release without an edit. For example, `luna` prepares as
-`gpt-5.6-luna` today, and every turn of that run uses it. A version such
-as `opus-5.5` or `gpt-5.6-luna` pins the seat instead. A name no catalog
+`gpt-6-luna` today, and every turn of that run uses it. A version such
+as `opus-5.5` or `gpt-6-luna` pins the seat instead. A name no catalog
 can place is refused, and the refusal lists the families that exist.
 Claude Code keeps no local catalog, so a Claude family passes to the CLI
 as its own alias and the receipt records the version that answered.
@@ -795,8 +795,10 @@ turn's billing it put two Gemini seats at three times their real context
 in a pilot. It is used only if the steps stop reporting: the turn's
 share of the running total, over the turn's requests, gives its average
 context, half the transcript's growth brings that to its end, and the
-seat is told the figure is an estimate. Antigravity cannot pin its
-window, so a compaction there is detected only afterwards, as in a room.
+seat is told the figure is an estimate. Antigravity's window is pinned
+the way the others' are, through the threshold its CLI reads from
+`AGY_CLI_AUTO_COMPACT_OVERRIDE` (agy 1.5.15 and later), and its stream
+is still read for a compaction afterwards, as in a room.
 
 A turn has no time limit of its own. The controller stops a turn still
 running after four hours as hung, and the standing assignment says so,

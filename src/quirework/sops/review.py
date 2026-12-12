@@ -671,6 +671,7 @@ def launch_context(
         DISABLE_AUTOUPDATER="1",
         DISABLE_COMPACT="1",
     )
+    env.update(drivers.compaction_env(harness))
     if harness == "claude":
         # The ceiling frozen into the review when it was prepared; one
         # prepared before reviews carried it runs at the CLI's default.
@@ -1200,7 +1201,8 @@ def launch_summary(config, jailed):
         "codex": config.get("max_context_window"),
         "claude": drivers.CLAUDE_MAX_WINDOW,
     }.get(harness)
-    # agy takes no context setting, so its compaction can only be seen after.
+    # agy's window is pinned by `compaction_env`; its stream is still read for
+    # a compaction afterwards, as every harness's is.
     guard = (
         "prevented" if drivers.window_assurance(harness) == "enforced" else "detected"
     )
@@ -2665,8 +2667,8 @@ detected, and whether the reviewer is jailed.
 
 --model takes a family (opus, terra, neon), resolved to the newest the
 harness's own catalog lists, or a version that pins. Without --harness, a Claude
-name goes to claude and anything else to codex; agy is always named, with an
-explicit --effort of low, medium or high. --effort defaults to xhigh.
+name goes to claude and anything else to codex; agy is always named, and takes
+the efforts its catalog lists for the model. --effort defaults to xhigh.
 
 Every turn prints where its report was banked, the receipt checks it already
 passed (served model and effort, no compaction, find-only), the quotations the
@@ -2774,7 +2776,7 @@ def main(argv=None):
         p.add_argument(
             "--effort",
             default="xhigh",
-            help="default xhigh; agy accepts only low, medium or high",
+            help="default xhigh; agy takes what its catalog lists for the model",
         )
         p.add_argument("--store", default=None)
         p.add_argument(

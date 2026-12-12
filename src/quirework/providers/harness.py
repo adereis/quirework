@@ -96,6 +96,7 @@ def environment(harness, gateway_env=(), output_ceiling=None):
         DISABLE_AUTOUPDATER="1",
         DISABLE_COMPACT="1",
     )
+    env.update(workshop_drivers.compaction_env(harness))
     output_ceiling_.apply(env, output_ceiling)
     if gateway_env:
         # A declared gateway routes the seat's traffic and carries its own

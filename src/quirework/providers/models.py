@@ -417,15 +417,29 @@ def window_flags(config):
     ]
 
 
-# Harnesses whose compaction behaviour a run can actually pin. Antigravity is
-# absent because its CLI exposes no context or compaction setting at all: not
-# a ceiling, not a trigger, not an off switch. A seat there takes the session
-# default, and the only guard available is the one that reads the stream
-# afterwards and reports that it happened. Named here rather than left as a
-# silent `return []`, because that same empty list otherwise means both "this
-# harness needs no flags" and "this harness cannot be steered", and an
-# operator reading a mixed room's evidence has to tell those apart.
-PINNED_WINDOW = ("claude", "codex")
+# Harnesses whose compaction behaviour a run can actually pin. Claude and
+# Codex take it as settings and flags; Antigravity reads an environment
+# variable, `AGY_CLI_AUTO_COMPACT_OVERRIDE`, which since agy 1.5.15 sets the
+# point at which a conversation compacts for every eligible model, up to the
+# model's whole window (`compaction_env`). A harness absent from this list
+# takes its session default, and the only guard is the one that reads the
+# stream afterwards; the guard runs for every harness all the same, since a
+# setting that a release stops honouring would otherwise go unseen. Named
+# here rather than left as a silent `return []`, because that same empty list
+# otherwise means both "this harness needs no flags" and "this harness cannot
+# be steered", and an operator reading a mixed room's evidence has to tell
+# those apart.
+PINNED_WINDOW = ("claude", "codex", "agy")
+
+AGY_COMPACT_OVERRIDE = "AGY_CLI_AUTO_COMPACT_OVERRIDE"
+
+
+def compaction_env(harness):
+    """The environment that keeps a seat from compacting before its window
+    is full: for agy, the auto-compaction threshold set to the model's whole
+    window. Claude's switch is the shared `DISABLE_COMPACT`, set for every
+    seat; Codex takes its ceiling as flags (`window_flags`)."""
+    return {AGY_COMPACT_OVERRIDE: "100%"} if harness == "agy" else {}
 
 
 # What a seat may do beyond reading its packet. `write` is the floor and
@@ -652,6 +666,7 @@ def launch_context(config, workspace, bus=None, canary=None):
         DISABLE_AUTOUPDATER="1",
         DISABLE_COMPACT="1",
     )
+    env.update(compaction_env(harness))
     if harness == "claude":
         # The access token alone, with LAUNCH_MARGIN of life left, so the host
         # does not renew the login out from under the writer (``claude_login``).
@@ -718,9 +733,21 @@ def compaction_events(rows):
         label = next(
             (str(v) for v in fields if v and "compact" in str(v).lower()), None
         )
+        # agy names its compaction a checkpoint: a step whose type is
+        # `CHECKPOINT` in its transcript and `checkpoint` in its stream's
+        # `step_update`, after which the next request carries the summary in
+        # place of the context it replaced. The word "compact" never appears.
+        if not label:
+            label = next(
+                (str(v) for v in fields if v and str(v).lower() == AGY_CHECKPOINT),
+                None,
+            )
         if label:
             found.append(label)
     return found
+
+
+AGY_CHECKPOINT = "checkpoint"
 
 
 # agy cuts a user message it finds too long, and the model then reads only

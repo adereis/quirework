@@ -427,6 +427,29 @@ def test_an_unreadable_agy_catalog_is_told_apart_from_a_missing_family(monkeypat
         d.resolve("agy", "hydrogen", "low")
 
 
+def test_an_agy_checkpoint_is_a_compaction():
+    """agy records its compaction as a `checkpoint` step; nothing in it says
+    "compact"."""
+    stream = [
+        {"event": "step_update", "step_update": {"step_type": "planner_response"}},
+        {"event": "step_update", "step_update": {"step_type": "checkpoint"}},
+    ]
+    assert d.compaction_events(stream) == ["checkpoint"]
+    transcript = [{"type": "PLANNER_RESPONSE"}, {"type": "CHECKPOINT"}]
+    assert d.compaction_events(transcript) == ["CHECKPOINT"]
+
+
+def test_an_agy_seat_launches_with_its_whole_window():
+    from quirework.providers import harness
+
+    assert d.compaction_env("agy") == {"AGY_CLI_AUTO_COMPACT_OVERRIDE": "100%"}
+    assert d.compaction_env("codex") == {} and d.compaction_env("claude") == {}
+    assert d.window_assurance("agy") == "enforced"
+    # A run seat's environment is built apart from a room's, and pinned too.
+    assert harness.environment("agy")["AGY_CLI_AUTO_COMPACT_OVERRIDE"] == "100%"
+    assert "AGY_CLI_AUTO_COMPACT_OVERRIDE" not in harness.environment("codex")
+
+
 def test_claude_shorthand_resolves_without_a_version_list(monkeypatch):
     """`opus-5.5` is what a person says; `claude-opus-5-5` is what the CLI takes."""
     _installed(monkeypatch)

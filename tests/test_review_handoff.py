@@ -223,7 +223,7 @@ def test_only_the_last_status_line_counts(body, stated, flagged):
             {"harness": "agy", "model": "gemini-pro-high", "effort": "high"},
             "harness=agy model=gemini-pro-high effort=high web=open "
             "context=default "
-            "compaction=detected jailed=true provenance=none",
+            "compaction=prevented jailed=true provenance=none",
         ),
     ],
 )

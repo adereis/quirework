@@ -750,10 +750,14 @@ def test_window_assurance_separates_pinned_from_merely_watched():
     """An empty flag list must not read the same for both reasons."""
     assert drivers.window_assurance("claude") == "enforced"
     assert drivers.window_assurance("codex") == "enforced"
-    # Antigravity's CLI has no context or compaction setting to pass, so a
-    # seat there can only be watched after the fact.
+    # Antigravity takes no window flags, and is pinned all the same: its
+    # compaction threshold comes from the environment the seat launches in.
     assert drivers.window_flags({"harness": "agy"}) == []
-    assert drivers.window_assurance("agy") == "detected"
+    assert drivers.compaction_env("agy")
+    assert drivers.window_assurance("agy") == "enforced"
+    # A harness the module cannot steer is still told apart from one that
+    # needs nothing.
+    assert drivers.window_assurance("elsewhere") == "detected"
 
 
 @pytest.fixture
