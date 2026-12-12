@@ -66,6 +66,30 @@ def is_family(name):
     return bool(_tokens(name)) and not re.search(r"\d", str(name))
 
 
+# The words that name a seat's maker: the product it runs in, the company,
+# the model line. A text read under a sealed letter that says one may
+# identify its author. A family word (`neon`, `luna`, `haiku`) is not one of
+# them, being an ordinary word too often; a model id carries it whenever a
+# seat names itself precisely.
+IDENTITY_NAMES = {
+    "claude": ("Claude Code", "Claude", "Anthropic"),
+    "codex": ("Codex", "OpenAI", "GPT"),
+    "agy": ("Antigravity", "Gemini", "Google"),
+}
+
+
+def model_ids(harness, model):
+    """The ids a served or configured ``model`` goes by, or none for a family:
+    the id itself, and for agy also the id without its effort suffix, which
+    is how its makers name the model."""
+    if not model or is_family(model):
+        return ()
+    if harness == "agy":
+        bare = re.sub(r"-(" + "|".join(AGY_EFFORTS) + r")$", "", model)
+        return tuple(dict.fromkeys((model, bare)))
+    return (model,)
+
+
 def families(slugs):
     """The family names a catalog offers, for a refusal to list."""
     return sorted({"-".join(_words(s)) for s in slugs if _words(s)})

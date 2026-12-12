@@ -694,6 +694,52 @@ def test_anonymize_seals_the_key_and_hands_back_no_mapping(experiment):
     assert sorted(key.values()) == ["curlew", "plover"]
     sealed = sorted(p.name for p in (experiment / "evaluation" / "anon").iterdir())
     assert sealed == ["A.md", "B.md"]
+    assert result["leads"] == [], "neither draft names who wrote it"
+
+
+def test_anonymize_names_a_letter_whose_draft_names_its_maker(experiment):
+    """A signed draft is no longer anonymous. The seal says which letter to
+    read first, and never rewrites it."""
+    complete(experiment, "plover", "A draft.\n\nWritten with Codex on gpt-9-test.\n")
+    set_state(experiment, "plover", receipt={"model": "gpt-9-test"})
+    complete(experiment, "curlew", "A plain second draft, by a\ntest writer.\n")
+    result = workshop.anonymize(experiment, "kettle.md", seed=0)
+    letter = {
+        writer: name
+        for name, writer in workshop.read_json(
+            experiment / "evaluation" / "identity-key.json"
+        ).items()
+    }
+    assert result["leads"] == [
+        f"letter {letter[w]} names {said}, which may identify its author; "
+        "read it before calling the comparison blind"
+        for w, said in sorted(
+            [("plover", "Codex, GPT, gpt-9-test"), ("curlew", "A test writer")],
+            key=lambda pair: letter[pair[0]],
+        )
+    ], "the persona's label counts across a line break; `plain`, its id, does not"
+    sealed = experiment / "evaluation" / "anon" / f"{letter['plover']}.md"
+    assert "Codex" in sealed.read_text()
+
+
+def test_every_writer_is_told_its_draft_is_read_under_a_letter(experiment):
+    for writer in ("plover", "curlew"):
+        start = " ".join(
+            (experiment / "writers" / writer / "START.md").read_text().split()
+        )
+        assert "compare the drafts under letters" in start
+        assert "do not name in it your model, its maker" in start
+
+
+def test_a_family_word_is_no_lead_but_an_agy_id_is_with_or_without_its_effort():
+    from quirework.providers import models
+
+    assert models.model_ids("claude", "opus") == ()
+    assert models.model_ids("agy", "gemini-4-neon-high") == (
+        "gemini-4-neon-high",
+        "gemini-4-neon",
+    )
+    assert models.model_ids("codex", "gpt-6-luna") == ("gpt-6-luna",)
 
 
 def test_anonymize_needs_a_completed_draft(experiment):

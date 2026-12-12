@@ -429,13 +429,68 @@ def anonymize(root, output=None, *, seed=None, include_partial=False):
         )
         key[letter] = writer
     write_json(root / "evaluation" / "identity-key.json", key)
+    terms = identity_terms(root, present)
+    leads = []
+    for letter in letters:
+        raw = (anon / f"{letter}{Path(output).suffix}").read_bytes()
+        if b"\0" in raw[:4096]:
+            continue
+        hits = names_in(raw.decode("utf-8", errors="replace"), terms)
+        if hits:
+            leads.append(
+                f"letter {letter} names {', '.join(hits)}, which may identify its "
+                "author; read it before calling the comparison blind"
+            )
     return {
         "drafts": len(key),
         "letters": letters,
         "anon": str(anon),
         "key": str(root / "evaluation" / "identity-key.json"),
         "warning": "read the drafts before opening the key; it is not printed",
+        "leads": leads,
     }
+
+
+def identity_terms(root, writers):
+    """What could name a sealed draft's author: makers, model ids, personas.
+
+    Taken from every sealed writer, so a draft that names another writer's
+    maker is a lead too. The served model comes from the receipt, because a
+    Claude family is an alias until a turn names what answered it. A family
+    word, a writer's id and a one-word persona id (`plain`) are left out,
+    being ordinary words too often.
+    """
+    terms = set()
+    for writer in writers:
+        state = read_json(root / "records" / writer / "state.json")
+        config, receipt = state.get("config", {}), state.get("receipt") or {}
+        harness = config.get("harness")
+        terms.update(drivers.IDENTITY_NAMES.get(harness, ()))
+        for model in (config.get("model"), receipt.get("model")):
+            terms.update(drivers.model_ids(harness, model))
+        if config.get("persona"):
+            profile = personas.verify(config["persona"])["profile"]
+            terms.add(profile["label"])
+            if "-" in profile["id"]:
+                terms.add(profile["id"])
+    return sorted(t for t in terms if t)
+
+
+def names_in(text, terms):
+    """The ``terms`` that ``text`` names, matched whole, ignoring case and line
+    breaks, so a name wrapped across two lines is still found."""
+    flat = re.sub(r"\s+", " ", text)
+    return sorted(
+        t
+        for t in terms
+        if re.search(
+            r"(?<![A-Za-z0-9])"
+            + re.escape(re.sub(r"\s+", " ", t))
+            + r"(?![A-Za-z0-9])",
+            flat,
+            re.IGNORECASE,
+        )
+    )
 
 
 def _prepare_writer(root, plan, item):
@@ -455,6 +510,9 @@ def _prepare_writer(root, plan, item):
         + "external services or other agents. Inputs are read-only.\n"
         "Write your contribution in drafts/. Keep any further alternatives\n"
         "as separate files. Finish the assignment without asking for approval.\n"
+        "\nAn editor will compare the drafts under letters, not knowing who\n"
+        "wrote which. Leave your draft unsigned, and do not name in it your\n"
+        "model, its maker, the tool you run in, or the persona you were given.\n"
     )
     if "image-generation" in item.get("capabilities", []):
         text += "\nThis assignment additionally permits the harness image-generation tool.\n"

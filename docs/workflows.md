@@ -370,10 +370,19 @@ makes that possible.
 Seal the drafts before comparing them.
 `quirework sop workshop anonymize` shuffles completed drafts under
 letters and writes the identity key without printing it. The reporting
-commands withhold near-unique draft sizes until that seal exists. Read
-the prose first. Open model identities and usage only after the
-editorial judgment has been recorded. `watch` follows the writers under
-the same rule, without their words or their draft sizes.
+commands withhold near-unique draft sizes until that seal exists. A
+draft can still sign itself, so every writer is told that its draft is
+read under a letter and must not name its model, its maker, the tool it
+runs in or its persona. The seal then lists, as leads, each letter whose
+draft names any of them: the harnesses' products and makers, the model
+ids configured and served, and each persona's label. A family word such
+as `luna` is no lead, being an ordinary word too often, and neither is a
+one-word persona id such as `plain`. A lead is not proof, and the draft
+is never rewritten, so read that letter first and decide whether the
+comparison is still blind. Read the prose first. Open model identities
+and usage only after the editorial judgment has been recorded. `watch`
+follows the writers under the same rule, without their words or their
+draft sizes.
 
 A useful workshop SOP therefore separates four jobs. The companion
 prepares the shared packet. Independent writers make alternatives. A
