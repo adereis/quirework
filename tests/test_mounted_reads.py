@@ -1109,3 +1109,33 @@ def test_a_reaction_rewritten_after_reading_on_is_a_revision(tmp_path, mount):
     assert reads.reactions_unrevised(rewrote, referenced, pairs) is False
     unwritten = session("unwritten", [read(0), write(0), read(1)])
     assert reads.reactions_unrevised(unwritten, referenced, pairs) is None
+
+
+@pytest.mark.parametrize(
+    "seat, tool",
+    [
+        ("codex", "view_image"),
+        ("claude", "Read"),
+        ("agy", "view_file"),
+    ],
+)
+def test_a_seat_with_figures_to_open_is_told_how_to_look(tmp_path, mount, seat, tool):
+    """Told to open a figure and not how, a live Codex seat opened none and
+    wrote about the chapters alone; each harness names its own viewer."""
+    extra = {"filesystem": "audited"} if seat == "agy" else {}
+    path = plan_file(tmp_path, mount, **extra)
+    plan = json.loads(path.read_text())
+    plan["seats"][0]["harness"] = seat
+    plan["seats"][0]["turns"][0]["referenced_images"] = 1
+    path.write_text(json.dumps(plan))
+    engine.prepare(path, tmp_path / "record", resolve=False)
+    turn = engine.Run(tmp_path / "record").seats["reader"]["turns"][0]
+    assert turn["prompt"].endswith(harness.image_text(seat))
+    assert f"open it with your {tool} tool" in turn["prompt"]
+    assert turn["prompt_sha256"] == hashlib.sha256(turn["prompt"].encode()).hexdigest()
+
+
+def test_a_turn_with_no_figures_is_told_nothing_of_images(tmp_path, mount):
+    engine.prepare(plan_file(tmp_path, mount), tmp_path / "record", resolve=False)
+    turn = engine.Run(tmp_path / "record").seats["reader"]["turns"][0]
+    assert turn["prompt"] == "Read the chapters in order."

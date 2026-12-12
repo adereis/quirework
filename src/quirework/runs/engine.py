@@ -486,6 +486,12 @@ def prepare(plan_path, destination, *, resolve=True):
                 prompt, headings = instruments.prompt(
                     turn, instrument, persona=persona, first=index == 0, scope=scope
                 )
+                # A seat that fetches its own figures is told how to look at
+                # one, in its harness's terms; a seat with no tools is shown
+                # its images and has nothing to open. Frozen and hashed with
+                # the rest of the prompt.
+                if referenced and p["tools"] != "none":
+                    prompt += "\n\n" + harness.image_text(config["harness"])
                 default_min = (
                     instrument["prompts"][turn["ask"]].get("min_bytes", 1)
                     if instrument and "ask" in turn and "prompt" not in turn

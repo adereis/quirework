@@ -925,6 +925,15 @@ image in its transcript, only a copy of each one beside it, so for an
 agy seat the receipt hashes those copies, and a copy that is missing
 counts as an image not opened.
 
+A seat told to open its figures, and not told how, can skip them. A live
+Codex seat read every chapter and opened none of the figures, though its
+image viewer was on offer. So a turn that declares `referenced_images`
+for a seat with tools ends its prompt with one sentence naming the tool
+that shows that seat a picture: Read for Claude, `view_image` for Codex
+and `view_file` for agy. The sentence is frozen and hashed with the rest
+of the prompt. It is guidance, and the receipt's count by bytes stays
+the evidence.
+
 The text can fail silently too, and so can the mount. A turn may declare
 `referenced_files`, the files the seat is to read in full, in reading
 order, and the receipt reports `referenced_files_read` and

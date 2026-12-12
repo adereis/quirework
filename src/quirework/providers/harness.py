@@ -363,6 +363,27 @@ def canary(config, policy, label):
     return canaries.require(label, name, build, contract)
 
 
+# A seat told to open a figure, and not told how, can write about its name.
+# Measured live on Codex 0.177 with Luna: told "Open every figure the chapter
+# names", the seat read every chapter and opened none of the figures, though
+# its image viewer was on offer. So a seat whose material references images
+# is told which of its own tools shows it a picture. The receipt still
+# counts the images that reached the model's history, by their bytes, so
+# this is guidance and never evidence.
+IMAGE_TOOLS = {"claude": "Read", "codex": "view_image", "agy": "view_file"}
+
+
+def image_text(name):
+    """The sentence telling a seat on harness ``name`` how to look at an image."""
+    tool = IMAGE_TOOLS.get(name)
+    how = f"your {tool} tool" if tool else "your file-reading tool"
+    return (
+        f"To look at an image, open it with {how}, which shows it to you. A "
+        "figure's file name or caption does not say what it shows, so look at "
+        "every image the material references before you write about it."
+    )
+
+
 def billing(harness):
     """How a seat on this harness is paid for, from the credential's kind.
 
