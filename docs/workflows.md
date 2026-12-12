@@ -856,8 +856,10 @@ of that context is the test.
 Personas state who is reading. Instruments state what the reader is
 asked. Panels allocate those perspectives across explicit models and
 harnesses. `quirework publish plan` prepares the selected book material.
-`quirework sop panel` compiles the declared panel into a run plan. The
-generic run engine then freezes and executes the seats.
+`quirework sop panel` compiles the declared panel into a run plan, with
+the web closed for every seat of a panel on the packet, as `publish`'s
+reader plans close it; a spec opens it with `"web": true` in its policy.
+The generic run engine then freezes and executes the seats.
 
 This pattern is useful at several scales. A sample read can stop after
 the opening chapters and report whether the book earns the next page. A

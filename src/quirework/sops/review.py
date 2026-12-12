@@ -2715,12 +2715,12 @@ New runs accept --persona ID (default: the configured project persona), --kind
 consistency|procedure, and --paths-file FILE for explicit target paths including
 new files. The persona is frozen; resume and fork cannot select another one.
 
-A new run gets the harness's web search and page fetch by default
-(--tools research), since a review is contextual and has no first impression
-to protect; --tools review withholds them. The policy is recorded and kept on
-every later turn, and a record from before it existed reads as having had no
-web. agy cannot confine a seat to a tool set, so an agy run is recorded as
-unconfined and --tools review is refused there.
+A new run gets the harness's web search and page fetch by default, since a
+review is contextual and has no first impression to protect; --no-web closes
+them, and the launch line names web=open or web=closed. The choice is recorded
+and kept on every later turn. agy holds its web tools under any flags, so a
+closed web is said in its brief and its stream is audited: a search there is a
+warning on a report that is kept.
 
 A new run also accepts --provenance, which binds this project's provenance
 store into the jail read-only, so a reviewer can open the sessions a spec

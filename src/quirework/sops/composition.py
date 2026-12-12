@@ -181,6 +181,15 @@ def compile_plan(spec, *, directory, root=None):
                 '"tools": "write", or declare "answers": "reply" to keep each '
                 "answer in the reply"
             )
+    exposure = spec.get("exposure", "packet")
+    if exposure == "packet":
+        # A panel on the packet alone is a blind read: a seat that can search
+        # may find the book, its author or its reviews, and its first
+        # impression would no longer be its own. The run engine opens the web
+        # by default, and publish's reader plans close it; a panel closes it
+        # the same way, and a spec that wants its readers to look things up
+        # says "web": true.
+        seat_policy.setdefault("web", False)
     if scope not in instruments.SCOPES:
         raise ValueError("invalid panel scope")
     models = spec.get("models", [])
@@ -358,7 +367,7 @@ def compile_plan(spec, *, directory, root=None):
             **by_model[m],
             "persona": {"frozen": resolved[p]},
             "scope": scope,
-            "exposure": spec.get("exposure", "packet"),
+            "exposure": exposure,
             "policy": dict(seat_policy),
             "turns": turns,
         }

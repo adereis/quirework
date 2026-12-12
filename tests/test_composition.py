@@ -95,6 +95,16 @@ def test_model_tiers_reach_every_perspective(panel_spec, tmp_path):
     ]
 
 
+def test_a_blind_panel_closes_the_web_unless_it_asks(panel_spec, tmp_path):
+    """A panel on the packet is a blind read, so its seats get no web by
+    default, as publish's reader plans; a spec may open it on purpose."""
+    seats = composition.compile_plan(panel_spec, directory=tmp_path)["seats"]
+    assert {seat["policy"]["web"] for seat in seats} == {False}
+    panel_spec["policy"] = {"web": True}
+    seats = composition.compile_plan(panel_spec, directory=tmp_path)["seats"]
+    assert {seat["policy"]["web"] for seat in seats} == {True}
+
+
 def test_omitted_tiers_preserve_declared_order(panel_spec, tmp_path):
     for model in panel_spec["models"]:
         del model["tier"]
