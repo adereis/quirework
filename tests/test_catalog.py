@@ -172,7 +172,9 @@ def test_removed_parses_kind_id_and_reason(tmp_path):
 def test_agy_edits_are_counted_under_either_set_of_tool_names(tmp_path, monkeypatch):
     """agy 1.4.3 writes with `write_file` and `edit_file`, naming `Path`."""
     monkeypatch.setattr(
-        catalog.CR, "_classify_edit", lambda fp: "doc" if "/sections/" in fp else "meta"
+        catalog.CR,
+        "edit_classifier",
+        lambda when: lambda fp: "doc" if "/sections/" in fp else "meta",
     )
     calls = [
         {

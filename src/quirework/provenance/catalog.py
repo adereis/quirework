@@ -222,9 +222,9 @@ _AGY_EDIT_TOOLS = {
 
 
 def _agy_edit_targets(path):
-    """Count doc vs meta file edits and tally basenames in an agy-session."""
-    doc = meta = 0
-    files = {}
+    """Count doc vs meta file edits and tally basenames in an agy-session,
+    each judged as the project stood when the session ended."""
+    edited, last = [], None
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
             line = line.strip()
@@ -234,6 +234,7 @@ def _agy_edit_targets(path):
                 obj = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            last = obj.get("created_at") or last
             for tc in obj.get("tool_calls") or []:
                 if tc.get("name") not in _AGY_EDIT_TOOLS:
                     continue
@@ -241,15 +242,9 @@ def _agy_edit_targets(path):
                 fp = args.get("TargetFile") or args.get("Path") or ""
                 if isinstance(fp, str) and fp.startswith('"'):
                     fp = fp.strip('"')
-                if not fp:
-                    continue
-                if CR._classify_edit(fp) == "doc":
-                    doc += 1
-                else:
-                    meta += 1
-                bn = os.path.basename(fp)
-                files[bn] = files.get(bn, 0) + 1
-    return doc, meta, files
+                if fp:
+                    edited.append(fp)
+    return CR.count_edits(edited, last)
 
 
 def _agy_render(path):
@@ -311,7 +306,7 @@ def _agy_entry(path, manifest, hl_text):
 def _codex_entry(path, manifest, hl_text):
     rel = str(source_reference(path, current_project()))
     body, stats = CODEX_FLT.filter_session(path)
-    doc, meta, files = CODEX_FLT.edit_targets(path, CR._classify_edit)
+    doc, meta, files = CODEX_FLT.edit_targets(path)
     top = [f"{n}×{c}" for n, c in sorted(files.items(), key=lambda x: -x[1])[:3]]
     sha = FLT.sha256_file(str(path))
     sc = CODEX_FLT.scan(path)

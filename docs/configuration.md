@@ -1554,8 +1554,11 @@ and visual choices out of Quirework's implementation:
   "drafts/" = "manuscript/"
   ```
 
-  Never add a path that was never moved: the map is the only record that
-  places a file at an older revision without its configuration.
+  The catalog's edit counts follow the map forward as well, for a move
+  the configuration cannot pair, such as one spec file becoming a list
+  (see "Where the work lives"). Never add a path that was never moved:
+  the map is the only record that places a file at an older revision
+  without its configuration.
 - `publish.layout_policy`: `typst_prologues` and `typst_epilogues`.
 - `publish.render_policy`: `print_drops`, `noparts_drops`,
   `folio_sides`, `epub_style_headers` requiring CSS-comment cleanup in
@@ -1781,6 +1784,17 @@ chapters. A policy that names its own paths still wins:
 `coldread_policy.doc_dirs`, `review_policy.reviewable`, and
 `metrics_policy.canonical_dir` and `essay_paths`. The metrics report
 counts the words of every prose file, without frontmatter or comments.
+
+The answer is today's, but a session's edits are judged by the project
+as it stood when the session ran. The catalog and `coldread triage`
+place each session at the commit current when it ended, on the
+first-parent line of `HEAD`, and name each file it edited as that file
+is called today, through that commit's configuration and then
+`moved_paths`. A register renamed by a later commit therefore keeps its
+past edits counted as writing, and a file since split into a directory
+counts as writing when a file in that directory does. A session no
+commit places, such as one older than the repository, is judged by
+today's names, and a note on stderr says so once.
 
 `text.modes` chooses how `text wrap` treats each file without any code.
 It is a list of `[glob, mode]` rows over project-relative paths, and the

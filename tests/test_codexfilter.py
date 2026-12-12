@@ -4,6 +4,7 @@ import hashlib
 import json
 
 from quirework.provenance import codexfilter as codex
+from quirework.provenance import coldread
 
 
 SID = "0c0dec0d-0000-7000-8000-000000000000"
@@ -109,12 +110,15 @@ def test_scan_reads_dates_model_and_first_real_prompt(tmp_path):
         "title": "A precise title for this session",
         "date": "2026-08-17",
         "date_end": "2026-08-18",
+        "last": "2026-08-18T00:01:00Z",
         "model": "gpt-5.6-sol",
         "source_kind": "main",
     }
 
 
-def test_apply_patch_targets_are_recovered_from_escaped_exec_input(tmp_path):
+def test_apply_patch_targets_are_recovered_from_escaped_exec_input(
+    tmp_path, monkeypatch
+):
     call = {
         "timestamp": "2026-08-17T22:20:00Z",
         "type": "response_item",
@@ -131,9 +135,15 @@ def test_apply_patch_targets_are_recovered_from_escaped_exec_input(tmp_path):
     }
     path = _write(tmp_path / "rollout.jsonl", [_meta(), call])
     assert codex.edit_paths(path) == ["/repo/manuscript/sections/the-sidecar.qmd"]
-    doc, meta, files = codex.edit_targets(
-        path, lambda value: "doc" if "/manuscript/" in value else "meta"
-    )
+    placed = []
+
+    def classifier(when):
+        placed.append(when)
+        return lambda value: "doc" if "/manuscript/" in value else "meta"
+
+    monkeypatch.setattr(coldread, "edit_classifier", classifier)
+    doc, meta, files = codex.edit_targets(path)
+    assert placed == ["2026-08-17T22:20:00Z"], "placed by the session's last record"
     assert (doc, meta, files) == (1, 0, {"the-sidecar.qmd": 1})
 
 

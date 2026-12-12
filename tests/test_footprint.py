@@ -7,6 +7,8 @@ wrong for the second: a site's spec edits counted as tooling and escaped
 review. Every fixture here is fiction.
 """
 
+import json
+import os
 import subprocess
 
 import pytest
@@ -187,3 +189,146 @@ def test_one_glob_dialect(path, pattern, expected):
     from quirework.core import globs
 
     assert globs.matches(path, pattern) is expected
+
+
+def _dated(root, when, message, files=(), gone=(), spec=None, policy=None):
+    """Commit at a fixed time, so a session can fall between two commits."""
+    for name, text in dict(files).items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    for name in gone:
+        (root / name).unlink()
+    if spec is not None:
+        settings = {**SITE["manuscript"], "spec": spec}
+        if policy:
+            settings["chapter_policy"] = policy
+        lines = [f"{k} = {json.dumps(v)}" for k, v in settings.items() if v is not None]
+        (root / "quirework.toml").write_text(
+            "schema = 2\n\n[manuscript]\n" + "\n".join(lines) + "\n"
+        )
+    env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+    for args in (["add", "-A"], ["commit", "-qm", message]):
+        subprocess.run(
+            ["git", "-C", str(root), "-c", "user.name=Keeper"]
+            + ["-c", "user.email=k@example.org", *args],
+            check=True,
+            capture_output=True,
+            env=env,
+        )
+
+
+def _session(path, when, *edited):
+    """A Claude Code session that edits ``edited`` and ends at ``when``."""
+    rows = [
+        {
+            "type": "assistant",
+            "timestamp": when,
+            "message": {
+                "content": [
+                    {"type": "tool_use", "name": "Edit", "input": {"file_path": fp}}
+                ]
+            },
+        }
+        for fp in edited
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return path
+
+
+@pytest.fixture
+def renamed_spec(tmp_path, monkeypatch):
+    """A site whose shared spec a later commit renamed, and a session that
+    edited it under its old name between the two commits."""
+    monkeypatch.setattr(coldread, "_repo_relative", lambda fp: fp)
+    root = _site(tmp_path / "site")
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    _dated(root, "2031-04-01T09:00:00Z", "The site", spec="specs/_site.md")
+    session = _session(
+        tmp_path / "s.jsonl",
+        "2031-04-02T10:00:00Z",
+        "specs/_site.md",
+        "specs/_site.md",
+        "scripts/publish.sh",
+    )
+    (root / "specs" / "_shared.md").write_text("# Site\n")
+    _dated(
+        root,
+        "2031-04-03T09:00:00Z",
+        "Rename the shared spec",
+        gone=["specs/_site.md"],
+        spec="specs/_shared.md",
+    )
+    return root, session
+
+
+def test_a_past_edit_keeps_its_kind_when_a_later_commit_renames_the_file(
+    renamed_spec,
+):
+    """The catalog and triage count each session's edits of the work. Judged
+    by today's settings alone, the rename turned two edits of the spec into
+    tooling, though nothing about the session changed."""
+    root, session = renamed_spec
+    settings = {"manuscript": {**SITE["manuscript"], "spec": "specs/_shared.md"}}
+    with project_scope(Project.from_settings(root, settings)):
+        assert coldread._classify_edit("specs/_site.md") == "meta", "today's name"
+        assert coldread._edit_targets(session) == (
+            2,
+            1,
+            {"_site.md": 2, "publish.sh": 1},
+        )
+
+
+def test_a_file_split_into_a_directory_was_the_work_if_what_it_became_is(
+    renamed_spec, monkeypatch
+):
+    root, session = renamed_spec
+    # A single spec file becoming a list is a move the configuration cannot
+    # pair, so the map records both steps, and is followed through them.
+    (root / "policy.toml").write_text(
+        "[moved_paths]\n"
+        '"specs/_site.md" = "specs/_shared.md"\n'
+        '"specs/_shared.md" = "specs/shared/"\n'
+    )
+    split = ["specs/shared/flash.md", "specs/shared/horn.md"]
+    _dated(
+        root,
+        "2031-04-04T09:00:00Z",
+        "Give each part a file",
+        files={name: "# Part\n" for name in split},
+        gone=["specs/_shared.md"],
+        spec=split,
+        policy="policy.toml",
+    )
+    settings = {
+        "manuscript": {
+            **SITE["manuscript"],
+            "spec": split,
+            "chapter_policy": "policy.toml",
+        }
+    }
+    judged = []
+    path = coldread._classify_path
+    monkeypatch.setattr(
+        coldread,
+        "_classify_path",
+        lambda rel, options: judged.append(rel) or path(rel, options),
+    )
+    with project_scope(Project.from_settings(root, settings)):
+        assert coldread._edit_targets(session)[:2] == (2, 1)
+    assert split[0] in judged, "judged by the files it became"
+
+
+def test_a_session_no_commit_places_is_judged_by_today_s_names_and_said_once(
+    renamed_spec, capsys
+):
+    root, _ = renamed_spec
+    early = _session(
+        root.parent / "early.jsonl", "2031-03-01T00:00:00Z", "specs/_shared.md"
+    )
+    settings = {"manuscript": {**SITE["manuscript"], "spec": "specs/_shared.md"}}
+    with project_scope(Project.from_settings(root, settings)):
+        assert coldread._edit_targets(early)[:2] == (1, 0)
+        assert coldread._edit_targets(early)[:2] == (1, 0)
+    said = capsys.readouterr().err
+    assert said.count("note: edits are counted by today's paths") == 1
+    assert "no commit on HEAD's first-parent line was made by then" in said

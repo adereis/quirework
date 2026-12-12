@@ -663,18 +663,12 @@ def edit_paths(path):
     return out
 
 
-def edit_targets(path, classify):
-    """``(doc, meta, basename_counts)`` for triage/catalog."""
-    doc = meta = 0
-    files = {}
-    for target in edit_paths(path):
-        if classify(target) == "doc":
-            doc += 1
-        else:
-            meta += 1
-        base = os.path.basename(target)
-        files[base] = files.get(base, 0) + 1
-    return doc, meta, files
+def edit_targets(path):
+    """``(doc, meta, basename_counts)`` for triage/catalog, each edit judged
+    as the project stood when the session ended."""
+    from quirework.provenance import coldread
+
+    return coldread.count_edits(list(edit_paths(path)), scan(path)["last"])
 
 
 def _tool_markers(payload):
@@ -772,6 +766,14 @@ def scan(path):
             or ""
         )[:10]
         or "?",
+        # The same end in full, which places the session among the commits.
+        "last": (
+            meta.get("source_last_timestamp")
+            or last
+            or first
+            or meta.get("timestamp")
+            or None
+        ),
         "model": model or "?",
         "source_kind": subagent or "main",
     }

@@ -1299,9 +1299,39 @@ def _repo_relative(fp):
     return trees.relative(trees.recorded(current_project()), fp)
 
 
-def _classify_edit(fp):
+def _classify_edit(fp, at=None, options=None):
+    """ "doc" for an edit of the work at ``fp``, else "meta".
+
+    ``at`` is the commit the project stood at when the session ran, and the
+    path is first renamed to what it is called today through that revision's
+    own configuration and the map of moved paths (`history.path_today`). The
+    work is judged by today's settings, so without the renaming a file moved
+    since would flip a past edit's kind: a register renamed by a later commit
+    turned an edit made to it into tooling. Without ``at`` the path is judged
+    as it is named."""
     rel = _repo_relative(fp)
-    options = _options()
+    options = options or _options()
+    if at is not None:
+        from quirework.manuscript import history
+
+        rel = history.path_today(rel, at)
+        if rel.endswith("/"):
+            # A file since split into a directory: it was the work if any
+            # file it became is.
+            root = current_project().root
+            return (
+                "doc"
+                if any(
+                    _classify_path(p.relative_to(root).as_posix(), options) == "doc"
+                    for p in sorted((root / rel).rglob("*"))
+                    if p.is_file()
+                )
+                else "meta"
+            )
+    return _classify_path(rel, options)
+
+
+def _classify_path(rel, options):
     s = rel.lower()
     if s.startswith(options._DOC_PREFIXES) or s.startswith(options._DOC_DIRS):
         return "doc"
@@ -1310,10 +1340,43 @@ def _classify_edit(fp):
     return "meta"
 
 
+# Each (project, reason) a session went unplaced for, so its note is said once.
+_UNPLACED: set[tuple[str, str]] = set()
+
+
+def edit_classifier(when):
+    """Classify the edits of a session that ended at ``when``, an ISO time.
+
+    Each is judged against the project as it stood then: the commit current
+    when the session ended (`history.revision_at`). Where no commit places
+    the session, its edits are judged as they are named today, and that is
+    said once on stderr, since a file moved since would read as the wrong
+    kind."""
+    from quirework.manuscript import history
+
+    options = _options()
+    try:
+        at = history.revision_at(datetime.datetime.fromisoformat(str(when or "")))
+    except ValueError:
+        at, why = None, "a session records no time"
+    except LookupError as exc:
+        at, why = None, str(exc)
+    if at is None:
+        said = (str(current_project().root), why)
+        if said not in _UNPLACED:
+            _UNPLACED.add(said)
+            print(
+                f"note: edits are counted by today's paths where no commit places "
+                f"their session ({why}), so a file moved since may count as the "
+                "wrong kind",
+                file=sys.stderr,
+            )
+    return lambda fp: _classify_edit(fp, at, options)
+
+
 def _edit_targets(jsonl_path):
     """Count doc vs meta file edits in a session, and tally edited basenames."""
-    doc = meta = 0
-    files = {}
+    edited, last = [], None
     with open(jsonl_path, encoding="utf-8") as fh:
         for line in fh:
             line = line.strip()
@@ -1323,6 +1386,7 @@ def _edit_targets(jsonl_path):
                 obj = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            last = obj.get("timestamp") or last
             if obj.get("type") != "assistant":
                 continue
             content = (obj.get("message") or {}).get("content")
@@ -1335,14 +1399,24 @@ def _edit_targets(jsonl_path):
                     continue
                 inp = b.get("input") or {}
                 fp = inp.get("file_path") or inp.get("notebook_path")
-                if not fp:
-                    continue
-                if _classify_edit(fp) == "doc":
-                    doc += 1
-                else:
-                    meta += 1
-                bn = os.path.basename(fp)
-                files[bn] = files.get(bn, 0) + 1
+                if fp:
+                    edited.append(fp)
+    return count_edits(edited, last)
+
+
+def count_edits(edited, when):
+    """``(doc, meta, basename_counts)`` for the paths a session edited, in
+    order, judged as the project stood when it ended (`edit_classifier`)."""
+    doc = meta = 0
+    files = {}
+    classify = edit_classifier(when) if edited else None
+    for fp in edited:
+        if classify(fp) == "doc":
+            doc += 1
+        else:
+            meta += 1
+        bn = os.path.basename(fp)
+        files[bn] = files.get(bn, 0) + 1
     return doc, meta, files
 
 
@@ -1404,7 +1478,7 @@ def cmd_triage(args):
         body, _ = CODEX_FLT.filter_session(p)
         if len(body.strip()) < MIN_RENDER_CHARS:
             continue
-        doc, meta, files = CODEX_FLT.edit_targets(p, _classify_edit)
+        doc, meta, files = CODEX_FLT.edit_targets(p)
         verdict = "keep" if doc > 0 else "review"
         rows.append((rel, len(body) // 4, doc, meta, verdict, files))
     short_pending = []

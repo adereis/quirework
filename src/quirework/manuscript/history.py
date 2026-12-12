@@ -34,6 +34,7 @@ import sys
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 
@@ -110,12 +111,46 @@ def _cached_tree(top_, sha) -> frozenset[str]:
 
 
 def _resolve(top_, rev) -> str:
+    # A full commit id names one commit for good, so a reader asking about
+    # one revision per edit asks git once; a branch or `HEAD` moves.
+    if _FULL_ID.fullmatch(rev):
+        return _resolved(str(top_), rev)
+    return _resolved.__wrapped__(top_, rev)
+
+
+_FULL_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+
+
+@lru_cache(maxsize=256)
+def _resolved(top_, rev) -> str:
     try:
         return _git(
             top_, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"
         ).strip()
     except subprocess.CalledProcessError:
         raise LookupError(f"'{rev}' names no commit in this repository") from None
+
+
+def revision_at(when: datetime, top_: Path | None = None) -> str:
+    """The commit the project stood at, at ``when``: the newest one on the
+    first-parent line of `HEAD` committed by then. The first-parent line,
+    because a branch merged later brings commits with earlier dates that
+    were not the project then. A time without a zone is read as UTC.
+
+    Raise `Unplaced` where no commit on that line was made by then."""
+    top_ = top_ or top()
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    stamp = when.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S +0000")
+    try:
+        sha = _git(
+            top_, "rev-list", "-1", "--first-parent", f"--before={stamp}", "HEAD"
+        ).strip()
+    except subprocess.CalledProcessError:
+        sha = ""
+    if not sha:
+        raise Unplaced("no commit on HEAD's first-parent line was made by then")
+    return sha
 
 
 def _join(prefix: PurePosixPath, path: str) -> str:
