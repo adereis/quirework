@@ -206,13 +206,17 @@ never borrows the host's own login.
 
 The controls are the point. A seat can be confined by the operating
 system rather than asked nicely, and where a provider can only offer an
-audited boundary the run says so instead of claiming isolation. Delivery
-is a separate choice from exposure: plain text, prose with its figures,
-rendered PDF pages, native file attachments. A pending request is never
-blindly resubmitted, a run stopped by a quota limit is continued in its
-own session rather than restarted, and a compaction event is always
-reported even when the answer looks fine. `sop runs watch` follows a run
-as it goes, and `export` hands back the answers and a sanitized receipt.
+audited boundary the run says so instead of claiming isolation.
+Confinement decides what a seat can see, to keep its opinion independent
+and a sealed draft anonymous. It is not a guard against the model: a
+Codex or Antigravity seat is trusted as much as your own session.
+Delivery is a separate choice from exposure: plain text, prose with its
+figures, rendered PDF pages, native file attachments. A pending request
+is never blindly resubmitted, a run stopped by a quota limit is
+continued in its own session rather than restarted, and a compaction
+event is always reported even when the answer looks fine.
+`sop runs watch` follows a run as it goes, and `export` hands back the
+answers and a sanitized receipt.
 
 The five patterns build on that engine, and what tells them apart is who
 sees what. A writers room (`sop room`) develops one answer through

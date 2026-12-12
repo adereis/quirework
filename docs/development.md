@@ -41,6 +41,11 @@ dependencies without copying publishing code or book content.
 
 ## The jail
 
+The jail decides what a seat can see, so that its opinion stays
+independent, a sealed draft stays anonymous and the seat stays on its
+task. It is not a defence against the seat, which is trusted as much as
+the operator's own session ("Seats" in `AGENTS.md`).
+
 `providers.blind` confines every seat with bubblewrap, and it is an
 allow-list all the way down. The home is blanked and a list of paths is
 bound back. The root is the same: a fixed set of system trees bound
@@ -52,12 +57,13 @@ writable paths behind the blanked set. A runner that needs a tree
 outside the list fails at launch; add the tree to `OPTIONAL_TREES`, do
 not bind `/`.
 
-`/run/user/<uid>` is never bound, because the session bus there lets
-`systemd --user` start a process outside any sandbox. A runner that must
-reach a bus name declares it in `Runner.bus_names`. The caller then
-opens `blind.session_bus` around the launch, passes it to the jail, and
-starts the process with `blind.popen`, which hands bwrap the proxy's
-pipe. The proxy lives exactly as long as the jail.
+`/run/user/<uid>` is never bound, because through the session bus there
+a process can have `systemd --user` start another outside the jail,
+where nothing of the seat's scope applies. A runner that must reach a
+bus name declares it in `Runner.bus_names`. The caller then opens
+`blind.session_bus` around the launch, passes it to the jail, and starts
+the process with `blind.popen`, which hands bwrap the proxy's pipe. The
+proxy lives exactly as long as the jail.
 
 ## Configuration lifetime
 

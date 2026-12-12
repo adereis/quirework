@@ -29,6 +29,29 @@ protocols, recovery, capability validation, and evidence integrity.
 Require explicit configuration for private corpora and custom
 extensions.
 
+## Seats
+
+A seat is a model Quirework runs through its own CLI: Claude Code, Codex
+or Antigravity. Every seat is trusted as much as the operator's own
+session, whoever made its model, so a Codex or Gemini seat is held to
+the same rules as a Claude one. Isolation serves three purposes. It
+keeps an opinion independent of the author, the project and the other
+seats, so that a blind reader meets the book as a stranger would. It
+keeps authorship anonymous where a procedure seals it, so that an editor
+compares workshop drafts by letter. And it keeps a seat on its task. It
+is not a security or protection barrier, and no change should treat a
+seat as a suspect.
+
+A turn therefore fails only when its record is unreliable: the wrong
+model served, no unique session or transcript, no completed answer, a
+resume that landed in another session, or work delegated to a model the
+receipt cannot name. Whatever else a seat did, such as using a tool its
+policy closed or reading past its material, is a warning on an answer
+that is kept. A refusal before the turn may stay, since it costs no
+model call. A warning is reserved for what changes how an answer is
+read. A fact of the launch, such as the session bus an Antigravity seat
+signs in through, is recorded as a fact.
+
 ## Development
 
 Python environments must use

@@ -1422,9 +1422,11 @@ condition does not become a clean result, and no plan can declare one
 acceptable in advance.
 
 What a seat did beyond its policy is recorded the same way. Seats are
-trusted as much as the operator's own session: the jail and the policy
-keep an opinion independent of the project and of other seats, and keep
-a seat on its task, and are no defence against the seat. So a seat that
+trusted as much as the operator's own session, whoever made the model: a
+Codex or Antigravity seat as much as a Claude one. The jail and the
+policy keep an opinion independent of the project and of other seats,
+keep a sealed draft's author unknown to whoever compares it, and keep a
+seat on its task. They are no defence against the seat. So a seat that
 used tools under a no-tools policy, searched the web while it was
 closed, called a connected service, opened images it was not handed or
 read a file outside its material keeps its answer, with a warning naming
