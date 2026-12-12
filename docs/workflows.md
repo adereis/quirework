@@ -149,6 +149,19 @@ The useful workflows differ mainly in who may see what:
 | Learn what the page tells a reader | Blind reader panel | Only the selected reader-facing material | Reports tied to personas, questions, and receipts |
 | Test an edit against the whole work | Consistency review | The project guide, spec, marks, brief, and Git delta | An independent findings report |
 
+A seat sees what that column says and the system's own trees, and
+nothing else on the machine: not your home, a scratch directory or
+another project. A text you write for it therefore cannot point it at a
+file elsewhere. A run plan's literal prompt, a review's brief, a room's
+brief and chair notes, and a workshop's assignment and brief are read
+before any turn, and one that names an existing host path the seat could
+not open, such as `~/tmp/change.diff`, is refused by name with the way
+to give the seat that file. Otherwise the seat would spend its turn
+searching and then answer without the material. A path that does not
+exist on the host passes, so prose that merely looks like one is left
+alone, and so is a URL. A review run with `--no-jail` opens host paths
+as you do, and its brief is not checked.
+
 ### Following a run as it happens
 
 Every procedure that seats a model can be followed from a second

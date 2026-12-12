@@ -156,6 +156,18 @@ def prepare(plan_path, destination, *, resolve_models=True):
         raise ValueError(f"experiment already exists: {destination}")
     if not plan.get("assignment", "").strip() or not plan.get("brief", "").strip():
         raise ValueError("assignment and brief must both contain text")
+    # A writer sees its own workspace and nothing else of the machine, so a
+    # file the assignment or brief names elsewhere is one it cannot open.
+    for field in ("assignment", "brief"):
+        refusal = blind.unseen_refusal(
+            plan[field],
+            (),
+            f"the workshop's {field}",
+            "Add the file to the packet's files and name it as the writers "
+            "see it, under input/.",
+        )
+        if refusal:
+            raise ValueError(refusal)
     repo = Path(plan.get("source_root", current_project().root)).resolve()
     revision = plan.get("source_revision")
     if revision:

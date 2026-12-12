@@ -864,6 +864,26 @@ def provenance_store():
     return bound
 
 
+def brief_refusal(brief_text, config, jailed):
+    """Why a brief cannot go to a jailed reviewer, or ``None``.
+
+    A reviewer sees the repository, its history and the provenance store when
+    asked for, and none of the operator's other files. A brief naming a diff
+    in a scratch directory sends it looking for a file that is not there.
+    """
+    # The repository's binds ask git, so they are read only for a brief that
+    # names a host file outside the system trees at all.
+    if not jailed or not blind.unseen(brief_text or "", ()):
+        return None
+    return blind.unseen_refusal(
+        brief_text or "",
+        blind.seen_roots(repository_binds() + provenance_binds(config)),
+        "the brief",
+        "The reviewer sees the repository, its history and the delta; put what "
+        "it needs in the repository, or quote it in the brief.",
+    )
+
+
 def provenance_binds(config):
     """The run's provenance store, read-only, when the run asked for it.
 
@@ -1306,6 +1326,8 @@ def start(
     # found otherwise only by a reviewer who notices and says so.
     for line in describe_range(delta):
         print(f"review: {line}", file=sys.stderr)
+    if refusal := brief_refusal(Path(brief).read_text(), config, jailed):
+        _fail(refusal)
     record = store_dir_for(name, store)
     if not dry_run:
         run.mkdir(parents=True)
@@ -1409,6 +1431,10 @@ def _turn(
         personas.verify(persona)
     kind = state.get("kind", kind or "consistency")
     harness = config["harness"]
+    if mode in ("resume", "fork") and (
+        refusal := brief_refusal(brief_text, config, jailed)
+    ):
+        _fail(refusal)
 
     parent, session_id = _parent_turn(state, from_turn)
     if mode in ("resume", "fork", "continue") and not session_id:

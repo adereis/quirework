@@ -289,6 +289,29 @@ def test_an_empty_chair_note_is_no_note(prepared):
     assert room.chair_note(prepared, 1) is None
 
 
+def test_a_chair_note_naming_a_host_file_holds_the_round_shut(prepared, tmp_path):
+    """A seat sees its own workspace and nothing else of the machine, so a
+    note pointing at a scratch file sends every acting seat looking for it.
+    The round is refused before it opens, so no seat is launched."""
+    scratch = tmp_path / "scratch.md"
+    scratch.write_text("A fictitious correction.\n")
+    (prepared / "chair" / "r001.md").write_text(f"See {scratch} first.\n")
+    with pytest.raises(ValueError, match="the chair note for round 1 names a host"):
+        room.run_round(prepared, 1)
+    assert not (prepared / "board" / "rounds" / "r001").exists()
+    (prepared / "chair" / "r001.md").write_text("The phrase is five words.\n")
+    assert room.note_refusal(prepared, room.load(prepared)[1], 1) is None
+
+
+def test_a_brief_naming_a_host_file_is_refused_before_the_room_exists(plan, tmp_path):
+    scratch = tmp_path / "notes.md"
+    scratch.write_text("Fictitious notes.\n")
+    (plan.parent / "brief.md").write_text(f"Argue about {scratch}.\n")
+    with pytest.raises(ValueError, match="the room's brief names a host path"):
+        room.prepare(plan, tmp_path / "room", resolve_models=False)
+    assert not (tmp_path / "room").exists()
+
+
 def test_status_reads_a_locked_room_without_blocking(prepared):
     """Watching must never contend with the controller that is running."""
     post(prepared, "ana-pell", "A position.")

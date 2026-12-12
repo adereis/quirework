@@ -483,6 +483,19 @@ def prepare(plan_path, destination, *, resolve=True):
                 if label in labels:
                     raise ValueError("duplicate turn id")
                 labels.add(label)
+                # A literal prompt is the caller's own words, and a file it
+                # names must be one the seat can open. Instrument asks are the
+                # project's text and name what they mean to.
+                refusal = blind.unseen_refusal(
+                    turn.get("prompt", ""),
+                    [*p["read_roots"], harness.VIRTUAL],
+                    f"seat {name}, turn {label}: the prompt",
+                    "Stage each as one of the turn's materials and name it as "
+                    "the seat is told, or put its directory in the seat's "
+                    "read_roots.",
+                )
+                if refusal:
+                    raise ValueError(refusal)
                 prompt, headings = instruments.prompt(
                     turn, instrument, persona=persona, first=index == 0, scope=scope
                 )

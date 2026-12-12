@@ -1300,6 +1300,78 @@ def _require_canary(runners, canary) -> None:
         )
 
 
+# What every jailed seat sees at its own path, beside what a procedure binds.
+SEEN_TREES = (*REQUIRED_TREES, *OPTIONAL_TREES, *USR_ALIASES, "/dev", "/proc")
+# An absolute or home-relative path, not preceded by anything that would make
+# it part of a URL (`https://host/x`), a relative path (`src/x`) or a variable
+# (`$HOME/x`). It runs until whitespace, a quote or a bracket.
+_HOST_PATH = re.compile(
+    r"(?<![\w:/.~$%@-])(~/[^\s`'\"()<>\[\]{},;|]*|/[^\s`'\"()<>\[\]{},;|]+)"
+)
+_BINDS = ("--bind", "--ro-bind", "--bind-try", "--ro-bind-try")
+
+
+def seen_roots(argv) -> list[Path]:
+    """The host paths a bwrap argument list binds at their own path."""
+    return [
+        Path(argv[i + 1])
+        for i, flag in enumerate(argv[:-2])
+        if flag in _BINDS and argv[i + 1] == argv[i + 2]
+    ]
+
+
+def unseen(text: str, roots) -> list[str]:
+    """Each host path ``text`` names that a seat would not find in its jail.
+
+    A seat sees the system trees and the ``roots`` its procedure binds at
+    their own paths. Its home, ``/tmp``, scratch directories and other
+    projects do not exist inside, so a text that names a file there sends the
+    seat looking for something it cannot open: it spends its turn on the
+    search and then answers without the material. Only a path that exists on
+    the host counts, so prose that looks like one (`/tools`, `A/B`) passes,
+    and so does a URL. A glob counts when nothing it matches is visible.
+    """
+    visible = [Path(t).resolve() for t in (*SEEN_TREES, *roots)]
+    # The jail mounts these empty, so the directory itself is there and
+    # nothing the host keeps under it is.
+    empty = {Path(os.path.expandvars(t)).resolve() for t in BLANKED}
+
+    def seen(path):
+        # A directory above anything the seat sees is there too, the root
+        # (`//` in a quoted code comment) included, though partly empty.
+        path = path.resolve()
+        return (
+            path in empty
+            or any(path == r or r in path.parents for r in visible)
+            or any(path in r.parents for r in (*visible, *empty))
+        )
+
+    found = []
+    for match in _HOST_PATH.finditer(text):
+        raw = match.group(1).rstrip(".,:;!?")
+        if len(raw) < 2 or raw in found:
+            continue
+        expanded = os.path.expanduser(raw)
+        named = glob.glob(expanded) if any(c in expanded for c in "*?[") else [expanded]
+        hits = [Path(p) for p in named if os.path.lexists(p)]
+        if hits and not any(seen(p) for p in hits):
+            found.append(raw)
+    return found
+
+
+def unseen_refusal(text: str, roots, what: str, fix: str) -> str | None:
+    """The refusal for a ``text`` naming host paths its seat cannot see, or
+    ``None``. Raised before any turn, so the mistake costs no model call."""
+    missing = unseen(text, roots)
+    if not missing:
+        return None
+    return (
+        f"{what} names {'a host path' if len(missing) == 1 else 'host paths'} "
+        f"its seat cannot see inside the jail: {', '.join(missing)}. {fix} "
+        "Nothing was launched."
+    )
+
+
 def _clear_credential_stubs(runner: Runner, private: Path, bound) -> None:
     """Remove the empty mount points a credential bind left in a private home.
 

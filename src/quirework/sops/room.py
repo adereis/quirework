@@ -280,6 +280,28 @@ def chair_note(root, n):
     return path.read_text().strip() or None
 
 
+def note_refusal(root, plan, n):
+    """Why round ``n``'s chair note cannot go to its seats, or ``None``.
+
+    Each seat sees its own workspace and the system trees, and nothing else
+    of the machine. A note naming a file in a scratch directory sends every
+    acting seat looking for it, and the round is refused before it opens.
+    """
+    note = chair_note(root, n)
+    for seat in plan["seats"] if note else ():
+        if seat["id"] not in acting(plan, n):
+            continue
+        refusal = blind.unseen_refusal(
+            note,
+            [root / "seats" / seat["id"]],
+            f"the chair note for round {n}",
+            "The packet is frozen, so quote what the seats need in the note.",
+        )
+        if refusal:
+            return refusal
+    return None
+
+
 def turn_prompt(root, plan, seat, n, *, cold=False):
     """The one line a writer gets when the room moves.
 
@@ -491,6 +513,16 @@ def prepare(plan_path, destination, *, resolve_models=True):
     shared = {supplied["brief"]["path"]: staged(supplied["brief"])}
     for entry in supplied.get("shared_files", []):
         shared[entry["path"]] = staged(entry)
+    # The seats see their own workspace and nothing else of the machine, so a
+    # brief naming a file elsewhere sends each of them looking for it.
+    refusal = blind.unseen_refusal(
+        shared[supplied["brief"]["path"]].decode("utf-8", errors="replace"),
+        (),
+        "the room's brief",
+        "Add the file to shared_files and name it as the seats see it, under input/.",
+    )
+    if refusal:
+        raise ValueError(refusal)
 
     destination.mkdir(parents=True, mode=0o700)
     (destination / ".gitignore").write_text(IGNORE)
@@ -1557,6 +1589,8 @@ def run_round(root, n, *, jobs=1, timeout=None, past=()):
                         seat_config(plan, seat)["harness"],
                         state["session_id"],
                     )
+        if refusal := note_refusal(root, plan, n):
+            raise ValueError(refusal)
         resumed = held_round(root, n)
         if resumed:
             # The board this round shows was published when it first opened,
