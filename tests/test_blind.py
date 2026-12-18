@@ -832,6 +832,8 @@ def test_a_switch_turned_back_on_later_is_lacking(tmp_path):
         "features.multi_agent_v2.max_concurrent_threads_per_session=1",
         "-c",
         "features.image_generation=false",
+        "-c",
+        'approval_policy="never"',
     ]
     cmd = ["codex", "exec", *spelled, "Say hello."]
     assert blind.lacking_switches(cmd, ["codex"], tmp_path) == {}

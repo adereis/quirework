@@ -133,11 +133,26 @@ CODEX_NO_SUBAGENTS = [
 # the model writes.
 CODEX_NO_IMAGES = ["-c", "features.image_generation=false"]
 
+# `codex exec` has no one to ask, and rejects every approval request at
+# once. Codex 0.178 nonetheless tells an exec seat its approval policy is
+# `on-request`, so the model reads that editing outside its folder "requires
+# approval", and a cautious one declines work it could have done. A seat
+# that is told the truth, that nothing is ever approved, works inside its
+# sandbox as it would anyway. The sandbox is unchanged; only what the seat is
+# told about it is.
+CODEX_NO_APPROVALS = ["-c", 'approval_policy="never"']
+
 # What every codex seat turns off, whatever else its launcher gives it.
 # Browser and computer use, also on by default, give a `codex exec` seat on
 # Linux no tool under Codex 0.160.1, measured from the tools in the request
 # a seat sends; the tool-free seats name them off regardless.
-CODEX_SEAT = [*CODEX_NO_APPS, *CODEX_NO_PLUGINS, *CODEX_NO_SUBAGENTS, *CODEX_NO_IMAGES]
+CODEX_SEAT = [
+    *CODEX_NO_APPS,
+    *CODEX_NO_PLUGINS,
+    *CODEX_NO_SUBAGENTS,
+    *CODEX_NO_IMAGES,
+    *CODEX_NO_APPROVALS,
+]
 
 
 def _options():
@@ -613,8 +628,10 @@ def _codex_seat_probes() -> tuple[Probe, ...]:
     each ``features.NAME=false`` in the set must leave NAME listed and
     false. A switch added to the set is probed here with no edit.
 
-    The thread limit is a setting rather than a feature, and follows the
-    invalid-value rule: Codex refuses a limit of zero, and the day that
+    The approval policy and the thread limit are settings rather than
+    features, and follow the invalid-value rule. Codex names the valid
+    policies when it refuses another, so `never` is proved still spelled
+    so. For the limit, Codex refuses a limit of zero, and the day that
     refusal stops arriving the key is dead. No free check can show that a
     spawn still fails, only that the limit is still read.
     """
@@ -633,6 +650,16 @@ def _codex_seat_probes() -> tuple[Probe, ...]:
                     "stops reading false, the seat gets back what it turns off",
                 )
             )
+    policy = CODEX_NO_APPROVALS[1].partition("=")[0]
+    probes.append(
+        Probe(
+            policy,
+            ("-c", f'{policy}="bogus"', "features", "list"),
+            needles=(policy, "unknown variant", "never"),
+            why="an exec seat told it may ask for approval declines work its "
+            "sandbox allows, since nobody is there to approve it",
+        )
+    )
     limit = CODEX_NO_SUBAGENTS[1].partition("=")[0]
     probes.append(
         Probe(
