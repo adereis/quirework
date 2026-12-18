@@ -39,6 +39,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -50,6 +51,7 @@ from quirework.providers import blind
 from quirework.providers import claude_login
 from quirework.providers import exits
 from quirework.providers import output_ceiling
+from quirework.providers import pacing
 from quirework.providers import preload
 from quirework.sops import personas
 from quirework.sops import quotes
@@ -1249,6 +1251,68 @@ def _provenance_reach(config, jailed):
     return "read-only" if config.get("provenance") else "none"
 
 
+def _gate(config, who, record=None):
+    """Refuse a turn the account cannot afford now, keeping why in the run."""
+    try:
+        pacing.current().gate(
+            config["harness"],
+            config.get("model"),
+            who=who,
+            resume=pacing.current().again,
+        )
+    except pacing.Stop as stop:
+        if record is not None and (record / "run.json").exists():
+            state = read_json(record / "run.json")
+            state["paced"] = stop.record()
+            write_json(record / "run.json", state)
+        raise
+
+
+def _after_limit(result, name, mode, brief_text, again):
+    """A quota-stopped or refused turn: wait it out and take it, or hand back.
+
+    ``again`` takes the turn once more: a continuation for one the provider
+    interrupted, the same turn for one it refused before the model ran.
+    """
+    status = result.get("status")
+    if status not in ("quota-stopped", "quota-refused"):
+        return result
+    record = store_dir_for(name, again.get("store"))
+    state = read_json(record / "run.json")
+    entry = next(t for t in state["turns"] if t["turn"] == result["turn"])
+    config = state["config"]
+    continuable = status == "quota-stopped" and bool(result.get("session_id"))
+    resume = (
+        f"quirework sop review continue {name}"
+        if continuable
+        else (pacing.current().again if mode != "continue" else None)
+    )
+    detail = dict(
+        phase=entry.get("quota_stop"),
+        scope=entry.get("quota_scope"),
+        resets_at=entry.get("quota_resets_at"),
+        detail=result.get("error") or "",
+    )
+    try:
+        pacing.current().stopped(
+            config["harness"],
+            config.get("model"),
+            detail,
+            who=f"the reviewer's turn {result['turn']}",
+            resume=resume,
+            record=record / "turns" / result["turn"],
+        )
+    except pacing.Stop as stop:
+        return {**result, "quota": stop.record()}
+    if continuable:
+        return _turn(name, "continue", "", from_turn=result["turn"], **again)
+    if mode == "continue":
+        # A continuation the provider refused: the interrupted turn it was
+        # carrying on is still the one to continue.
+        return _turn(name, "continue", "", from_turn=entry.get("parent_turn"), **again)
+    return _turn(name, mode, brief_text, **again)
+
+
 def start(
     scope,
     *,
@@ -1330,6 +1394,9 @@ def start(
         _fail(refusal)
     record = store_dir_for(name, store)
     if not dry_run:
+        # Before the run exists, so a paced first turn leaves nothing behind
+        # and the same command starts it later.
+        _gate(config, "the reviewer's first turn")
         run.mkdir(parents=True)
         record.mkdir(parents=True, exist_ok=True)
         write_json(
@@ -1458,6 +1525,12 @@ def _turn(
     if jailed and not dry_run and mode in ("resume", "fork", "continue"):
         blind.require_session(record, harness, session_id)
 
+    if not dry_run:
+        _gate(
+            config,
+            "the reviewer's first turn" if mode == "run" else f"the reviewer's {mode}",
+            record,
+        )
     turn = _next_turn(record)
     turn_dir = record / "turns" / turn
     # A continuation writes into the INTERRUPTED turn's report directory. The
@@ -1649,7 +1722,7 @@ def _turn(
                 )
     after = worktree_state()
     after["reviewed_hashes"] = reviewed_hashes(delta)
-    return _collect(
+    result = _collect(
         name,
         turn,
         before,
@@ -1663,6 +1736,13 @@ def _turn(
         report_dir=report_dir,
         expect_session=session_id,
         model_pinned=config.get("model_pinned"),
+    )
+    return _after_limit(
+        result,
+        name,
+        mode,
+        brief_text,
+        dict(store=store, jailed=jailed, timeout=timeout),
     )
 
 
@@ -1849,6 +1929,8 @@ def _collect(
         "worktree_after": after,
     }
     state.setdefault("turns", []).append(entry)
+    # A turn went out, so whatever pace held the run before it no longer does.
+    state.pop("paced", None)
     state["delta"] = delta
     state["jailed"] = jailed
     write_json(record / "run.json", state)
@@ -2166,7 +2248,9 @@ def handoff(entry, name, harness, record):
         step += " " + _trailer_step(entry, name, harness)
     elif status == "quota-stopped" and entry.get("session_id"):
         step = f"quirework sop review continue {name}" + (
-            f" (the quota resets {entry['quota_resets_at']})"
+            f" (the quota resets {pacing.when(entry['quota_resets_at'])})"
+            if isinstance(entry.get("quota_resets_at"), (int, float))
+            else f" (the quota resets {entry['quota_resets_at']})"
             if entry.get("quota_resets_at")
             else ""
         )
@@ -2186,7 +2270,13 @@ def handoff(entry, name, harness, record):
         step = (
             "Nothing was generated, so there is nothing to continue; launch a "
             "replacement run once the quota resets"
-            + (f" ({entry['quota_resets_at']})" if entry.get("quota_resets_at") else "")
+            + (
+                f" ({pacing.when(entry['quota_resets_at'])})"
+                if isinstance(entry.get("quota_resets_at"), (int, float))
+                else f" ({entry['quota_resets_at']})"
+                if entry.get("quota_resets_at")
+                else ""
+            )
             + "."
         )
     else:
@@ -2421,6 +2511,7 @@ def short_status(full):
             for t in full["uncollected_turns"]
         ],
         "continuable": full["continuable"],
+        "quota": full.get("quota"),
     }
 
 
@@ -2492,6 +2583,41 @@ def status(name=None, store=None):
             and t.get("session_id")
             and t["turn"] not in continued
         ],
+        # The run's latest turn, when a provider's limit stopped it, or the
+        # turn pacing kept from starting: why, until when, and what goes on.
+        "quota": _quota_status(name, state, continued),
+    }
+
+
+def _quota_status(name, state, continued):
+    if paced := state.get("paced"):
+        return {
+            "kind": paced.get("kind"),
+            "reason": paced.get("reason"),
+            "resets": pacing.when(paced.get("until"))
+            if paced.get("kind") != "budget"
+            else "not by time; a new command starts a new budget",
+            "next": paced.get("resume") or "the same `quirework sop review` command",
+        }
+    turns = state.get("turns", [])
+    last = turns[-1] if turns else None
+    if not last or last.get("status") not in ("quota-stopped", "quota-refused"):
+        return None
+    if last["turn"] in continued:
+        return None
+    resets = last.get("quota_resets_at")
+    continuable = last.get("status") == "quota-stopped" and last.get("session_id")
+    return {
+        "kind": "interrupted" if continuable else "refused",
+        "turn": last["turn"],
+        "harness": state["config"]["harness"],
+        "reason": f"{last.get('quota_scope')}: provider limit",
+        "resets": pacing.when(resets)
+        if isinstance(resets, (int, float))
+        else (str(resets) if resets else "the provider stated no reset"),
+        "next": f"quirework sop review continue {name}"
+        if continuable
+        else "launch a replacement run once the quota resets",
     }
 
 
@@ -2820,6 +2946,7 @@ def main(argv=None):
             help="seconds before the reviewer is killed; its written "
             "report is still banked",
         )
+        pacing.add_arguments(p)
 
     p = sub.add_parser("run", help="open a review run and take its first turn")
     p.add_argument("scope")
@@ -2851,6 +2978,7 @@ def main(argv=None):
     p.add_argument("--store", default=None)
     p.add_argument("--no-jail", dest="jailed", action="store_false")
     p.add_argument("--timeout", type=float, default=None)
+    pacing.add_arguments(p)
     p = sub.add_parser("status", help="collected turns and saved progress")
     p.add_argument("run", nargs="?")
     p.add_argument("--store", default=None)
@@ -2898,6 +3026,18 @@ def main(argv=None):
         print(HELP)
         return 0
 
+    token = None
+    if args.action in ("run", "resume", "fork", "continue"):
+        try:
+            token = pacing.activate(
+                pacing.Pacer(
+                    pacing.configured(args),
+                    again=shlex.join(["quirework", "sop", "review", *argv]),
+                )
+            )
+        except ValueError as exc:
+            print(f"review: {exc}", file=sys.stderr)
+            return 1
     try:
         if args.action in ("run", "prompt"):
             if not args.model:
@@ -3011,10 +3151,20 @@ def main(argv=None):
             print(HELP)
             return 0
         print(json.dumps(result, indent=2, ensure_ascii=False))
+        if result.get("quota"):
+            pacing.say(pacing.notice(result["quota"]))
+        if result.get("status") in ("quota-stopped", "quota-refused"):
+            return pacing.EXIT_QUOTA
         return 0 if result.get("status", "completed") == "completed" else 1
+    except pacing.Stop as stop:
+        # Nothing was launched: the account stood past a pacing line.
+        pacing.say(pacing.notice(stop.record()))
+        return pacing.EXIT_QUOTA
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
         print(f"review: {exc}", file=sys.stderr)
         return 1
+    finally:
+        pacing.deactivate(token)
 
 
 if __name__ == "__main__":

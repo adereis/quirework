@@ -8,8 +8,8 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from quirework.providers import harness
+from quirework.providers import pacing
 from quirework.runs import engine
-from quirework.runs.engine import WAIT_QUOTA_DEFAULT
 from quirework.runs.storage import Held, lock, read
 
 
@@ -28,13 +28,14 @@ def main(argv=None):
     p.add_argument("--jobs", type=int, default=1)
     p.add_argument("--timeout", type=float)
     p.add_argument("--through")
-    p.add_argument(
-        "--wait-quota",
-        type=float,
-        default=WAIT_QUOTA_DEFAULT,
-        help="seconds to wait out a provider quota refusal and "
-        "resume the same session (0 to stop instead)",
-    )
+    pacing.add_arguments(p)
+    # Retired: 0 is now the default (`on_pause = "stop"`), and any other value
+    # asks for `on_pause = "wait"`. Kept so a procedure that still passes it
+    # runs instead of failing on an unknown flag.
+    p.add_argument("--wait-quota", type=float, default=None, help=argparse.SUPPRESS)
+    # The settings the bootstrap resolved, handed to the record's executor,
+    # which cannot read the project as the operator's checkout has it.
+    p.add_argument("--pacing-settings", default=None, help=argparse.SUPPRESS)
     for name, text in (
         ("inspect", "show each seat's model, policy, progress and warnings"),
         ("verify", "check that the frozen plan, inputs and evidence are unchanged"),
@@ -153,13 +154,7 @@ def main(argv=None):
                     forwarded += ["--timeout", str(args.timeout)]
                 if args.through:
                     forwarded += ["--through", args.through]
-                # Only pass this on when the operator actually chose a value.
-                # The bootstrap dispatches into whatever executor the record
-                # froze, and a record frozen before this flag existed rejects
-                # an argument it never had a parser for. Silence means the
-                # frozen executor applies its own default.
-                if args.wait_quota != WAIT_QUOTA_DEFAULT:
-                    forwarded += ["--wait-quota", str(args.wait_quota)]
+                forwarded += pacing_arguments(args)
             elif args.action == "export":
                 args.destination = str(Path(args.destination).expanduser().resolve())
                 forwarded += [args.destination]
@@ -262,17 +257,64 @@ def main(argv=None):
                     args.jobs,
                     args.timeout,
                     args.through,
-                    wait_quota=(args.wait_quota or None),
+                    pacer=pacing.Pacer(resolved_pacing(args)),
                 )
                 print(json.dumps(result, indent=2))
-                return int(
-                    any(
-                        v not in ("completed", "paused", engine.HELD)
-                        for v in result.values()
-                    )
-                )
+                stopped = [
+                    v for v in result.values() if v.startswith(engine.QUOTA_STOPPED)
+                ]
+                failed = [
+                    v
+                    for v in result.values()
+                    if v not in ("completed", "paused", engine.HELD)
+                    and v not in stopped
+                ]
+                return pacing.exit_status(stopped, failed)
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
         print(f"run: {exc}", file=sys.stderr)
         return 2
+
+
+def resolved_pacing(args):
+    """The pacing settings for this `start`: handed over, or read here."""
+    if args.pacing_settings:
+        return json.loads(args.pacing_settings)
+    settings = pacing.configured(args)
+    if args.wait_quota is not None:
+        print(
+            "run: --wait-quota is retired; use --pacing on_pause=wait to wait "
+            "for a reset, or nothing to stop at a limit",
+            file=sys.stderr,
+        )
+        settings["on_pause"] = "wait" if args.wait_quota > 0 else "stop"
+    return settings
+
+
+def pacing_arguments(args):
+    """What `start` hands the record's frozen executor about pacing.
+
+    An executor that knows pacing gets the settings resolved here, where the
+    operator's per-user file, project and flags are. One frozen before pacing
+    existed has no parser for them; it does know `--wait-quota`, whose
+    default there waits six hours, so it is told 0 unless the operator asked
+    to wait. Older still, it is told nothing it could not parse.
+    """
+    settings = resolved_pacing(args)
+    executor = Path(args.record) / "executor/src/quirework"
+    if (executor / "providers/pacing.py").is_file():
+        return ["--pacing-settings", json.dumps(settings)]
+    print(
+        "run: this record's executor predates pacing, so no pause line, cap "
+        "or budget applies to it; a provider's limit "
+        + ("is waited out" if settings["on_pause"] == "wait" else "stops it"),
+        file=sys.stderr,
+    )
+    try:
+        knows_wait = '"--wait-quota"' in (executor / "runs/commands.py").read_text()
+    except OSError:
+        knows_wait = False
+    if knows_wait and settings["on_pause"] == "stop":
+        return ["--wait-quota", "0"]
+    return []

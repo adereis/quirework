@@ -27,6 +27,7 @@ from quirework.core import usage as usage_records
 from quirework.providers import blind
 from quirework.providers import claude_login
 from quirework.providers import output_ceiling
+from quirework.providers import pacing
 from quirework.providers import quota
 from quirework.providers import replies
 
@@ -597,6 +598,15 @@ class Experiment:
                 raise RuntimeError(
                     "unbanked event file exists; reconcile before submitting"
                 )
+            # Paced before anything is marked pending, so a turn the account
+            # cannot afford now leaves the comparison as it was, and the same
+            # `run` takes it later.
+            pacing.current().gate(
+                self.runner,
+                self.plan["model"],
+                who=f"arm {key}",
+                resume=f"quirework publish compare run {self.record}",
+            )
             # Proven before the request is marked pending, so a seat that
             # cannot be shown blind leaves no submission to reconcile.
             proven = canary(self.runner, f"experiment {key}")
@@ -696,9 +706,30 @@ class Experiment:
                 break
             except (RuntimeError, json.JSONDecodeError) as exc:
                 failure = exc
+                if stop := quota.classify(self.runner, raw):
+                    # A provider's limit, not a late flush: waiting for the
+                    # file changes nothing. This adapter never continues a
+                    # turn, so the stop says what remains instead.
+                    pacing.current().observe(self.runner, self.plan["model"], stop=stop)
+                    raise pacing.Stop(
+                        "interrupted" if stop["phase"] == "interrupted" else "refused",
+                        self.runner,
+                        who=f"arm {key}",
+                        until=stop.get("resets_at"),
+                        detail=str(stop.get("detail") or "")[:200],
+                        resume="none here: this comparison never continues a "
+                        "turn, so prepare a distinct one once the window resets",
+                    ) from exc
                 if attempt == 29:
                     raise RuntimeError(f"{key}: {failure}; inspect {err}") from exc
                 time.sleep(1)
+        # What the turn says about its account, for the next arm's gate.
+        pacing.current().observe(
+            self.runner,
+            self.plan["model"],
+            record=raw if self.runner == "claude" else None,
+            rollout=receipt.get("rollout") if self.runner == "codex" else None,
+        )
         if len(answer.strip()) < 30:
             raise RuntimeError("implausibly short answer")
         missing = missing_headings(answer, headings)
@@ -1064,6 +1095,7 @@ def main(argv=None):
                 action="store_true",
                 help="print each banked turn; default output is terminal status only",
             )
+            pacing.add_arguments(action)
     args = parser.parse_args(argv)
     if args.action == "prepare":
         if not args.canary and not all(
@@ -1089,7 +1121,14 @@ def main(argv=None):
                     "another operator is running this experiment"
                 ) from exc
             experiment = Experiment(args.record_dir, progress=args.progress)
-            experiment.run()
+            token = pacing.activate(pacing.Pacer(pacing.configured(args)))
+            try:
+                experiment.run()
+            except pacing.Stop as stop:
+                pacing.say(pacing.notice(stop.record()))
+                return pacing.EXIT_QUOTA
+            finally:
+                pacing.deactivate(token)
             if experiment.state.get("canary_passed"):
                 print(
                     "Canary: all three distinct forks retained parent history; parent unchanged"

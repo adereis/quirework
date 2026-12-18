@@ -265,7 +265,7 @@ def test_a_driver_s_record_still_proves_what_its_seat_did(harness, tmp_path):
             # the record is judged rather than the status, which is told
             # only when no answer was banked to judge.
             start = ("sop", "runs", "start", record, "--timeout", TIMEOUT)
-            code = quirework(*start, "--wait-quota", 0, **run)
+            code = quirework(*start, **run)
             found = judged(record, book)
             problems += found
             if code and found == [UNBANKED]:

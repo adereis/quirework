@@ -50,6 +50,7 @@ from pathlib import Path
 from quirework.project import current_project
 from quirework.providers import blind
 from quirework.providers import models as drivers
+from quirework.providers import pacing
 from quirework.providers import quota
 from quirework.runs import feed
 from quirework.runs.storage import (
@@ -1404,6 +1405,21 @@ def run_turn(root, *, timeout=None):
                 seat["config"]["harness"],
                 value["session_id"],
             )
+        if not is_human(seat):
+            # Paced at the same point, for the same reason: a turn the account
+            # cannot afford now leaves the table as it was, and the same
+            # `run` takes it later.
+            try:
+                room.gate(
+                    root,
+                    n,
+                    seat["id"],
+                    seat["config"],
+                    f"quirework sop roundtable run {shown(root)}",
+                )
+            except pacing.Stop as stop:
+                pacing.say(pacing.notice(stop.record()))
+                return {**where, "kind": "paced", "stop": stop.record()}
         open_round(root, plan, n)
         stage_turn(root, plan, seat)
         value = state(root, seat["id"])
@@ -1761,6 +1777,9 @@ def continue_turn(root, *, timeout=None):
                 f"{seat['name']}'s round {n} turn carries no provider quota stop; "
                 "diagnose it rather than taking the turn again"
             )
+        # Paced before the session is rewound or the attempt archived, so a
+        # turn the account cannot afford yet leaves the held turn as it was.
+        room.gate(root, n, name, seat["config"], continue_command(root))
         resume, prompt, rewound = room.recovery(
             record, root / "seats" / name, seat["config"]["harness"], stop
         )
@@ -1812,6 +1831,38 @@ def continue_turn(root, *, timeout=None):
         return {**where, "outcome": deliver(root, plan, seat, n, where["turn"])}
 
 
+def continue_command(root):
+    return f"quirework sop roundtable continue {shown(root)}"
+
+
+def met_limit(root, result, *, timeout=None):
+    """A turn the provider stopped: wait it out and take it, or hand back.
+
+    Waits only outside the table's lock, which `continue_turn` takes again.
+    Returns the turn's result once it is taken, or the held result with the
+    stop that handed control back, its notice already said on stderr.
+    """
+    while result.get("kind") == "held":
+        _, plan = load(root)
+        seat = seat_by(plan, result["seat"])
+        n = result["round"]
+        record = record_dir(root, seat["id"], n)
+        try:
+            pacing.current().stopped(
+                seat["config"]["harness"],
+                seat["config"].get("model"),
+                quota.classify(seat["config"]["harness"], record),
+                who=f"{seat['name']}'s round {n} turn",
+                resume=continue_command(root),
+                record=record,
+            )
+        except pacing.Stop as limit:
+            pacing.say(pacing.notice(limit.record()))
+            return {**result, "quota": limit.record()}
+        result = continue_turn(root, timeout=timeout)
+    return result
+
+
 def run(root, *, to=None, timeout=None):
     """Take turns until the supervisor is needed or the room is done.
 
@@ -1828,9 +1879,9 @@ def run(root, *, to=None, timeout=None):
             return taken, where
         if to is not None and where["round"] > to:
             return taken, {"kind": "stopped", "round": where["round"]}
-        result = run_turn(root, timeout=timeout)
+        result = met_limit(root, run_turn(root, timeout=timeout), timeout=timeout)
         taken.append(result)
-        if result["kind"] in WAITS:
+        if result["kind"] in WAITS or result["kind"] == "paced":
             return taken, result
         stop = attention(root, result)
         if stop:
@@ -2000,6 +2051,20 @@ def signals(root):
 def status(root):
     root, plan = load(root)
     where = position(root, plan)
+    if where["kind"] == "turn":
+        # The turn owed now was kept from starting by a pacing line when the
+        # trail's last word on it says so; status names the line and when it
+        # lifts rather than calling it simply next.
+        last = next(
+            (
+                r
+                for r in reversed(room.trail(root))
+                if r.get("seat") == where["seat"] and r.get("round") == where["round"]
+            ),
+            None,
+        )
+        if last and last.get("event") == "paced":
+            where = {**where, "kind": "paced", "stop": last.get("stop") or {}}
     value = budget(root)
     seats = []
     for number, seat in enumerate(plan["seats"], 1):
@@ -2073,9 +2138,19 @@ def _next_text(where, labels, root):
             f"{command.format('speak')} {where['seat']} --post FILE"
         )
     if kind == "held":
+        receipt = record_dir(root, where["seat"], where["round"]) / "receipt.json"
+        resets = read(receipt).get("quota_resets_at") if receipt.exists() else None
         return (
             f"held: {labels[where['seat']]}'s round {where['round']} turn hit a "
-            f"provider limit; after it resets, {command.format('continue')}"
+            f"provider limit; after it resets ({pacing.when(resets)}), "
+            f"{command.format('continue')}"
+        )
+    if kind == "paced":
+        stop = where.get("stop") or {}
+        return (
+            f"paced: {labels[where['seat']]}'s round {where['round']} turn was "
+            f"not started; {stop.get('reason', 'a pacing line')}; once it lifts "
+            f"({pacing.when(stop.get('until'))}), {command.format('run')}"
         )
     if kind == "decision":
         return (
@@ -2350,7 +2425,8 @@ class Feed(room.Feed):
     def on_held(self, row):
         return self.page.event(
             row["t"],
-            "the table waits out the provider limit; `continue` takes the turn",
+            "the table is held on a provider limit; `continue` takes the turn "
+            "once it resets",
         )
 
     def on_delivered(self, row):
@@ -2429,6 +2505,7 @@ def main(argv=None):
         step = sub.add_parser(verb, help=text)
         step.add_argument("root")
         step.add_argument("--timeout", type=float, default=None, help="seconds")
+        pacing.add_arguments(step)
         if verb == "run":
             step.add_argument(
                 "--to", type=int, default=None, help="stop after this round"
@@ -2531,19 +2608,16 @@ def main(argv=None):
     # The commands that take turns tell their progress on stderr as it
     # happens, so their own log is not silent until the table stops. Brief:
     # the board and the mail are for `watch`.
-    if args.command == "turn":
-        with feed.narrating(Feed(root, history="none", show=feed.BRIEF)):
-            result = run_turn(root, timeout=args.timeout)
-        _print_taken([result], position(root, load(root)[1]), root, labels)
-    elif args.command == "run":
-        with feed.narrating(Feed(root, history="none", show=feed.BRIEF)):
-            taken, where = run(root, to=args.to, timeout=args.timeout)
-        _print_taken(taken, where, root, labels)
-    elif args.command == "continue":
-        with feed.narrating(Feed(root, history="none", show=feed.BRIEF)):
-            result = continue_turn(root, timeout=args.timeout)
-        _print_taken([result], position(root, load(root)[1]), root, labels)
-    elif args.command == "status":
+    if args.command in ("turn", "run", "continue"):
+        token = pacing.activate(pacing.Pacer(pacing.configured(args)))
+        try:
+            return _take(args, root, labels)
+        except pacing.Stop as stop:
+            pacing.say(pacing.notice(stop.record()))
+            return pacing.EXIT_QUOTA
+        finally:
+            pacing.deactivate(token)
+    if args.command == "status":
         value = status(root)
         print(json.dumps(value, indent=2) if args.json else render_status(value))
     elif args.command == "board":
@@ -2576,6 +2650,27 @@ def main(argv=None):
         ids = reorder(root, args.round, args.seats, args.reason)
         print(f"round {args.round}: " + ", then ".join(labels[s] for s in ids))
     return 0
+
+
+def _take(args, root, labels):
+    """The commands that take turns; each exits 75 when a limit holds the table."""
+    with feed.narrating(Feed(root, history="none", show=feed.BRIEF)):
+        if args.command == "run":
+            taken, where = run(root, to=args.to, timeout=args.timeout)
+        else:
+            first = (
+                run_turn(root, timeout=args.timeout)
+                if args.command == "turn"
+                else continue_turn(root, timeout=args.timeout)
+            )
+            taken = [met_limit(root, first, timeout=args.timeout)]
+            where = (
+                taken[0]
+                if taken[0].get("kind") == "paced"
+                else position(root, load(root)[1])
+            )
+    _print_taken(taken, where, root, labels)
+    return pacing.EXIT_QUOTA if where.get("kind") in ("held", "paced") else 0
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 
 import fnmatch
 import json
+import time
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from conftest import native_session
 
 from quirework.providers import blind
 from quirework.providers import models as drivers
+from quirework.providers import pacing
 from quirework.providers import quota
 from quirework.runs.storage import lock, read, shown, write
 from quirework.sops import room
@@ -875,7 +877,8 @@ def test_rounds_hands_back_when_a_provider_wall_holds_a_round(prepared, monkeypa
 
 def test_the_rounds_command_reports_a_held_round(prepared, monkeypatch, capsys):
     """The command's own report must survive the outcome shape a hold returns,
-    and tell the operator what to run next."""
+    tell the operator what to run next, and exit with the status that says a
+    limit held it rather than that something failed."""
     monkeypatch.setattr(
         room,
         "run_until",
@@ -884,7 +887,7 @@ def test_the_rounds_command_reports_a_held_round(prepared, monkeypatch, capsys):
             "held on bo-larke",
         ),
     )
-    assert room.main(["rounds", str(prepared)]) == 0
+    assert room.main(["rounds", str(prepared)]) == pacing.EXIT_QUOTA
     out = capsys.readouterr().out
     assert "round 3: held, waiting on bo-larke" in out
     assert "continue" in out and "promote 3" in out
@@ -1919,9 +1922,13 @@ def scripted(monkeypatch, outcomes):
         state = read(room.state_path(root, name))
         if str(n) in state["rounds"]:
             return state["rounds"][str(n)]["status"]
+        outcome = outcomes[name]
+        if callable(outcome):
+            # A seat's own preamble, such as its pacing gate, which runs
+            # before anything is launched and may refuse the turn.
+            outcome = outcome(root, plan, seat, n)
         room.event(root, round=n, seat=name, event="launching")
         launched.append(name)
-        outcome = outcomes[name]
         if isinstance(outcome, Exception):
             raise outcome
         state["rounds"][str(n)] = {"status": outcome}
@@ -2065,3 +2072,141 @@ def test_status_names_the_held_back_seats_and_how_to_take_their_turns(
 def test_a_reset_time_is_shown_on_the_clock(trio):
     assert room.reset_text(4_000_000_000).startswith("2096-")
     assert room.reset_text("14:20Z") == "14:20Z"
+
+
+# --------------------------------------------------------------------------- #
+# pacing
+# --------------------------------------------------------------------------- #
+class Clock:
+    def __init__(self):
+        self.now = time.time()
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+@pytest.fixture
+def pace(tmp_path):
+    """The command's pacer, its readings kept in the test's own directory."""
+    clock = Clock()
+    pacer = pacing.Pacer(
+        {},
+        state_dir=lambda harness: tmp_path / "pacing" / harness,
+        clock=clock,
+        sleep=clock.sleep,
+        probe=lambda: None,
+    )
+    token = pacing.activate(pacer)
+    yield pacer
+    pacing.deactivate(token)
+
+
+def account_at(tmp_path, percent):
+    """The agy account's 5-hour window at ``percent``, resetting in an hour."""
+    pacing.save(
+        tmp_path / "pacing" / "agy",
+        "agy",
+        pacing.Reading({"five_hour": (percent, time.time() + 3600)}, time.time()),
+    )
+
+
+def test_a_seat_a_pacing_line_keeps_back_holds_the_round(
+    trio, monkeypatch, tmp_path, pace, capsys
+):
+    """Nothing launches past the line, and the round waits for the seat rather
+    than filing it absent; running the round again takes its turn."""
+
+    def past_the_line(root, plan, seat, n):
+        account_at(tmp_path, 97)
+        room.gate(root, n, seat["id"], room.seat_config(plan, seat), "round again")
+        return "answered"
+
+    launched = scripted(
+        monkeypatch,
+        {"ana-pell": "answered", "bo-larke": past_the_line, "cy-moss": "answered"},
+    )
+    result = room.run_round(trio, 1)
+    assert launched == ["ana-pell"]
+    assert (result["bo-larke"], result["cy-moss"]) == ("paced", "held back")
+    assert result["_board"] == {
+        "held": [],
+        "held_back": ["bo-larke", "cy-moss"],
+        "paced": ["bo-larke"],
+    }
+    assert "seat bo-larke, round 1 was not started" in capsys.readouterr().err
+    value = room.status(trio)
+    assert value["held"]["paced"]["bo-larke"]["kind"] == "paced"
+    shown_text = room._render(value)
+    assert "paced: bo-larke not launched" in shown_text and "lifts" in shown_text
+    assert "to take the held-back seats' turns" in value["next"]
+
+    account_at(tmp_path, 10)
+    scripted(
+        monkeypatch,
+        {"ana-pell": "answered", "bo-larke": "answered", "cy-moss": "answered"},
+    )
+    result = room.run_round(trio, 1)
+    assert "held" not in result["_board"], "the paced seats took their turns"
+
+
+def agy_refusal(record, reset="Resets in 0h1m0s."):
+    record.mkdir(parents=True, exist_ok=True)
+    (record / "events.jsonl").write_text(
+        json.dumps(
+            {
+                "event": "result",
+                "result": {
+                    "status": "ERROR",
+                    "error": f"Individual quota reached. {reset}",
+                    "usage": {"output_tokens": 0},
+                },
+            }
+        )
+        + "\n"
+    )
+
+
+def test_a_limit_hands_back_with_the_continue_command(trio, pace, capsys):
+    _, plan = room.load(trio)
+    seat = next(s for s in plan["seats"] if s["id"] == "bo-larke")
+    agy_refusal(trio / "records" / "bo-larke" / "r001")
+    assert room.met_limit(trio, plan, seat, 1) == "quota"
+    said = capsys.readouterr().err
+    assert "seat bo-larke, round 1 was refused" in said
+    assert "resets: " in said and "(in " in said
+    assert f"continue: quirework sop room continue {shown(trio)} 1 bo-larke" in said
+
+
+def test_waiting_is_asked_for_and_then_the_turn_is_continued(
+    trio, monkeypatch, tmp_path, pace
+):
+    pace.settings["on_pause"] = "wait"
+    started = pace.clock()
+
+    def refused_then_continued(root, plan, seat, n):
+        agy_refusal(root / "records" / seat["id"] / f"r{n:03d}")
+        return "quota"
+
+    taken = []
+
+    def continue_seat(root, n, name, *, timeout=None):
+        taken.append(name)
+        continued(root, name, n)
+        return "answered"
+
+    scripted(
+        monkeypatch,
+        {
+            "ana-pell": "answered",
+            "bo-larke": refused_then_continued,
+            "cy-moss": "answered",
+        },
+    )
+    monkeypatch.setattr(room, "continue_seat", continue_seat)
+    result = room.run_round(trio, 1)
+    assert taken == ["bo-larke"]
+    assert pace.clock() >= started + 60, "it waited for the stated reset"
+    assert "held" not in result["_board"]

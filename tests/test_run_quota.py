@@ -18,6 +18,7 @@ from conftest import native_session
 from quirework.runs import engine
 from quirework.providers import blind
 from quirework.providers import harness
+from quirework.providers import pacing
 from quirework.providers import quota
 from quirework.runs.storage import hashes
 
@@ -157,14 +158,9 @@ def test_rewind_is_a_no_op_when_nothing_was_appended(tmp_path):
     assert session.read_text() == '{"turn": 1}\n'
 
 
-def test_delay_follows_the_provider_reset(monkeypatch):
-    now = RESET - 120
-    assert engine.quota_delay(dict(resets_at=RESET), now=now) == 240
-    # A reset already past, or absent, still waits rather than hammering.
-    assert engine.quota_delay(dict(resets_at=RESET), now=RESET + 5) == 300
-    assert engine.quota_delay({}, now=now) == 300
-    # Never sleeps beyond a bounded window, whatever the provider claims.
-    assert engine.quota_delay(dict(resets_at=RESET), now=0) == 6 * 3600
+def pacer(tmp_path, **settings):
+    """A pacer keeping its readings in the test's own directory."""
+    return pacing.Pacer(settings, state_dir=lambda harness: tmp_path / "pacing")
 
 
 @pytest.fixture
@@ -195,7 +191,7 @@ def two_seats(tmp_path):
     return engine.Run(tmp_path / "record")
 
 
-def test_a_stalled_seat_rewinds_and_becomes_resumable(two_seats):
+def test_a_stalled_seat_rewinds_and_becomes_resumable(two_seats, tmp_path):
     """The stuck state clears itself instead of blocking every later reveal."""
     run = two_seats
     session = run.private("stalled") / "projects" / "p" / "sid.jsonl"
@@ -212,9 +208,11 @@ def test_a_stalled_seat_rewinds_and_becomes_resumable(two_seats):
     )
     run.save("stalled", state)
 
-    with pytest.raises(engine.QuotaPaused):
-        run.turn("stalled", 0, 1, wait_quota=None)
+    with pytest.raises(pacing.Stop) as stopped:
+        run.turn("stalled", 0, 1, pacer=pacer(tmp_path))
 
+    assert stopped.value.kind == "refused"
+    assert stopped.value.until == RESET, "the provider's stated reset is carried"
     after = run.state("stalled")
     assert after["pending"] is None, "a refused turn must not stay pending"
     assert after["attempts"]["one"] == 1, "the refused attempt is retired, not reused"
@@ -263,7 +261,10 @@ def test_a_new_flag_is_not_forced_on_an_older_frozen_executor(two_seats, monkeyp
 
     A record runs the code it froze. Passing this run's newer flags into an
     older snapshot makes it exit on an argparse error before it does anything
-    -- which is how a live resume was lost once already.
+    -- which is how a live resume was lost once already. An executor that
+    knows pacing gets the settings resolved where the operator's files are;
+    one frozen before it, whose own default waits six hours, is told
+    `--wait-quota 0` so that it stops at a limit as the current one does.
     """
     from quirework.runs import engine as mod
 
@@ -272,12 +273,46 @@ def test_a_new_flag_is_not_forced_on_an_older_frozen_executor(two_seats, monkeyp
         mod, "frozen_dispatch", lambda root, args: seen.append(args) or 0
     )
     record = str(two_seats.root)
-    run_commands.main(["start", record, "finished", "--jobs", "1"])
-    assert "--wait-quota" not in seen[-1], "default must stay implicit"
     run_commands.main(
-        ["start", record, "finished", "--jobs", "1", "--wait-quota", "60"]
+        ["start", record, "finished", "--jobs", "1", "--pacing", "weekly=99"]
     )
-    assert seen[-1][-2:] == ["--wait-quota", "60.0"], "an explicit choice is forwarded"
+    handed = json.loads(seen[-1][seen[-1].index("--pacing-settings") + 1])
+    assert handed["weekly"] == 99 and handed["on_pause"] == "stop"
+    assert "--wait-quota" not in seen[-1]
+
+    executor = two_seats.root / "executor/src/quirework"
+    (executor / "providers/pacing.py").unlink()
+    run_commands.main(["start", record, "finished", "--jobs", "1"])
+    assert seen[-1][-2:] == ["--wait-quota", "0"], "an older executor must not wait"
+    assert "--pacing-settings" not in seen[-1]
+    run_commands.main(
+        ["start", record, "finished", "--jobs", "1", "--pacing", "on_pause=wait"]
+    )
+    assert "--wait-quota" not in seen[-1], "its own default already waits"
+
+    commands = executor / "runs/commands.py"
+    commands.write_text(commands.read_text().replace('"--wait-quota"', '"--x"'))
+    run_commands.main(["start", record, "finished", "--jobs", "1"])
+    assert seen[-1] == ["start", record, "finished", "--jobs", "1"], (
+        "an executor older than the flag is told nothing it cannot parse"
+    )
+
+
+def test_the_retired_wait_flag_still_parses_and_says_what_replaced_it(
+    two_seats, monkeypatch, capsys
+):
+    from quirework.runs import engine as mod
+
+    seen = []
+    monkeypatch.setattr(
+        mod, "frozen_dispatch", lambda root, args: seen.append(args) or 0
+    )
+    record = str(two_seats.root)
+    run_commands.main(["start", record, "--wait-quota", "0"])
+    assert json.loads(seen[-1][-1])["on_pause"] == "stop"
+    run_commands.main(["start", record, "--wait-quota", "600"])
+    assert json.loads(seen[-1][-1])["on_pause"] == "wait"
+    assert "--wait-quota is retired" in capsys.readouterr().err
 
 
 def test_the_window_asked_for_is_the_model_s_own_ceiling():
@@ -332,7 +367,9 @@ def test_an_explicit_window_still_overrides_the_ceiling():
     assert (p["context_window"], p["minimum_context_window"]) == (300_000, 250_000)
 
 
-def test_a_limit_that_lands_mid_turn_continues_instead_of_rewinding(two_seats):
+def test_a_limit_that_lands_mid_turn_continues_instead_of_rewinding(
+    two_seats, tmp_path
+):
     """The opposite recovery to the one above, for the opposite provider act.
 
     Here the model DID run: it read the material, reasoned about it and may
@@ -363,10 +400,12 @@ def test_a_limit_that_lands_mid_turn_continues_instead_of_rewinding(two_seats):
     )
     run.save("stalled", state)
 
-    with pytest.raises(engine.QuotaPaused):
-        run.turn("stalled", 0, 1, wait_quota=None)
+    with pytest.raises(pacing.Stop) as stopped:
+        run.turn("stalled", 0, 1, pacer=pacer(tmp_path))
 
+    assert stopped.value.kind == "interrupted"
     after = run.state("stalled")
+    assert after["quota"]["kind"] == "interrupted", "the hand-back is kept for status"
     assert session.read_text() == intact, "an interrupted turn is never rewound"
     assert after["pending"] is None
     assert after["session_id"] == "sid", "the session to continue is recovered"
@@ -379,7 +418,7 @@ def test_a_limit_that_lands_mid_turn_continues_instead_of_rewinding(two_seats):
     assert "continued, not restarted" in after["retired_attempts"]["one"]["0"]["reason"]
 
 
-def test_an_interrupted_turn_without_a_session_refuses_to_guess(two_seats):
+def test_an_interrupted_turn_without_a_session_refuses_to_guess(two_seats, tmp_path):
     """No session id means nothing to continue, and a silent restart would be
     the one recovery that destroys evidence."""
     run = two_seats
@@ -407,7 +446,7 @@ def test_an_interrupted_turn_without_a_session_refuses_to_guess(two_seats):
     state["pending"] = dict(turn="one", mode="start", phase="receipt-pending")
     run.save("stalled", state)
     with pytest.raises(RuntimeError, match="names no single session"):
-        run.turn("stalled", 0, 1, wait_quota=None)
+        run.turn("stalled", 0, 1, pacer=pacer(tmp_path))
 
 
 def test_seats_run_cheapest_first_then_premium(tmp_path):
@@ -629,3 +668,96 @@ def test_continue_is_forwarded_with_its_reason(two_seats, monkeypatch):
     )
     assert code == 0
     assert seen[0][2:] == ["stalled", "one", "--reason", "net"]
+
+
+# --------------------------------------------------------------------------- #
+# pacing and the hand-back
+# --------------------------------------------------------------------------- #
+def stalled_on_a_refusal(run):
+    record = run.record("stalled", "one")
+    claude_events(record / "events.jsonl")
+    state = run.state("stalled")
+    state["pending"] = dict(turn="one", mode="start", phase="receipt-pending")
+    run.save("stalled", state)
+
+
+def test_start_hands_a_limit_back_and_inspect_shows_it(two_seats, tmp_path, capsys):
+    run = two_seats
+    stalled_on_a_refusal(run)
+    result = run.run(["stalled"], pacer=pacer(tmp_path))
+    assert result["stalled"].startswith(engine.QUOTA_STOPPED)
+    said = capsys.readouterr().err
+    assert "seat stalled, turn one was refused" in said
+    assert f"continue: quirework sop runs start {run.root} stalled" in said
+    shown = run.inspect()["seats"]["stalled"]
+    assert shown["status"].startswith("quota-stopped at turn one")
+    assert shown["quota"]["next"] == f"quirework sop runs start {run.root} stalled"
+    assert shown["quota"]["resets_at"] == RESET
+
+
+def test_a_seat_past_a_pacing_line_is_not_launched(two_seats, tmp_path, monkeypatch):
+    run = two_seats
+    monkeypatch.setattr(
+        engine.Run,
+        "attempt_turn",
+        lambda *a: pytest.fail("nothing is launched past the line"),
+    )
+    pacing.save(
+        tmp_path / "pacing",
+        "claude",
+        pacing.Reading({"seven_day": (96, RESET)}, RESET - 100 * 3600),
+    )
+    paced = pacing.Pacer(
+        {},
+        state_dir=lambda harness: tmp_path / "pacing",
+        clock=lambda: RESET - 100 * 3600,
+    )
+    result = run.run(["finished"], pacer=paced)
+    assert result["finished"].startswith(engine.QUOTA_STOPPED)
+    assert run.inspect()["seats"]["finished"]["quota"]["kind"] == "paced"
+
+
+def test_waiting_is_asked_for_and_then_the_turn_goes_on(
+    two_seats, tmp_path, monkeypatch
+):
+    run = two_seats
+    stalled_on_a_refusal(run)
+    now = [RESET - 600]
+    waited = pacing.Pacer(
+        dict(on_pause="wait"),
+        state_dir=lambda harness: tmp_path / "pacing",
+        clock=lambda: now[0],
+        sleep=lambda s: now.__setitem__(0, now[0] + s),
+    )
+    original = engine.Run.attempt_turn
+    calls = []
+
+    def attempt(self, seat, index, timeout):
+        calls.append(seat)
+        if len(calls) == 1:
+            return original(self, seat, index, timeout)
+        state = self.state(seat)
+        state["done"]["one"] = dict(attempt=1)
+        self.save(seat, state)
+
+    monkeypatch.setattr(engine.Run, "attempt_turn", attempt)
+    run.turn("stalled", 0, 1, pacer=waited)
+    assert calls == ["stalled", "stalled"], "taken again after the wait"
+    assert now[0] >= RESET + 120
+
+
+def test_start_exits_with_the_limit_status_only_when_nothing_failed(
+    two_seats, monkeypatch
+):
+    from quirework.runs import engine as mod
+
+    monkeypatch.setattr(mod, "frozen_dispatch", lambda root, args: None)
+    outcomes = {}
+    monkeypatch.setattr(mod.Run, "run", lambda self, *a, **k: dict(outcomes))
+    record = str(two_seats.root)
+    outcomes.update(finished="completed", stalled=engine.QUOTA_STOPPED + "x")
+    assert run_commands.main(["start", record]) == pacing.EXIT_QUOTA
+    outcomes.update(finished="stopped: broken")
+    assert run_commands.main(["start", record]) == 1
+    outcomes.update(finished="completed", stalled="completed")
+    assert run_commands.main(["start", record]) == 0

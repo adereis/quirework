@@ -435,7 +435,45 @@ def _codex(stream, stopped_at=None):
     )
 
 
-def _agy(stream):
+# Antigravity states its reset as a span from the moment it refused: "Resets
+# in 2h10m5s." A stop filed without it sends the operator to look it up, and
+# a pacer has nothing to wait for. Its usage report words the same thing as
+# "refreshes in 2 days, 3 hours", which is read too.
+AGY_RESET = re.compile(r"resets? in\s+((?:\d+\s*[dhms]\s*)+)", re.I)
+AGY_REFRESH = re.compile(
+    r"refreshes in\s+((?:\d+\s*(?:days?|hours?|minutes?|seconds?)[,\s]*(?:and\s+)?)+)",
+    re.I,
+)
+_UNITS = dict(d=86400, h=3600, m=60, s=1)
+
+
+def agy_reset(message, stopped_at):
+    """Epoch seconds of the reset an agy refusal states, or None.
+
+    The span is counted from ``stopped_at``, when the stop was recorded; a
+    message stating no span gives None rather than a guess.
+    """
+    if stopped_at is None:
+        return None
+    text = str(message or "")
+    found = AGY_RESET.search(text)
+    if found:
+        parts = re.findall(r"(\d+)\s*([dhms])", found[1], re.I)
+    else:
+        found = AGY_REFRESH.search(text)
+        if not found:
+            return None
+        parts = [
+            (n, unit[0])
+            for n, unit in re.findall(
+                r"(\d+)\s*(day|hour|minute|second)", found[1], re.I
+            )
+        ]
+    seconds = sum(int(n) * _UNITS[unit.lower()] for n, unit in parts)
+    return int(stopped_at + seconds) if seconds else None
+
+
+def _agy(stream, stopped_at=None):
     results = [r["result"] for r in stream if r.get("event") == "result"]
     if len(results) != 1 or results[0].get("status") != "ERROR":
         return None
@@ -451,7 +489,7 @@ def _agy(stream):
     return dict(
         phase="interrupted" if produced else "refused",
         scope="quota",
-        resets_at=None,
+        resets_at=agy_reset(said, stopped_at),
         detail=said[:200],
         output_tokens=(result.get("usage") or {}).get("output_tokens"),
     )
@@ -481,8 +519,11 @@ def classify(harness, record):
         # when the stream was last written: the stop's own moment, give or
         # take the harness finishing its file.
         detail = _codex(stream, stopped_at=path.stat().st_mtime)
+    elif harness == "agy":
+        # agy states its reset as a span, counted from the same moment.
+        detail = _agy(stream, stopped_at=path.stat().st_mtime)
     else:
-        detail = {"claude": _claude, "agy": _agy}[harness](stream)
+        detail = _claude(stream)
     if detail is None:
         return None
     detail["harness"] = harness

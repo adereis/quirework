@@ -22,6 +22,7 @@ from quirework.providers import blind
 from quirework.providers import claude_login
 from quirework.providers import exits
 from quirework.providers import output_ceiling
+from quirework.providers import pacing
 from quirework.providers import quota
 from quirework.providers.quota import rewind_sessions, session_marks
 from quirework.providers import models as workshop_drivers
@@ -46,9 +47,6 @@ from quirework.runs.storage import slot
 from quirework.runs.storage import write
 
 SCHEMA = 1
-# Waiting out a provider's own reset is the default, because the alternative
-# is losing a long read to a limit that clears itself.
-WAIT_QUOTA_DEFAULT = 21600
 # The continuation scope of a turn the operator chose to continue after a stop
 # the runner could not classify, as against a provider's own limit scope.
 OPERATOR_CONTINUATION = "operator"
@@ -107,6 +105,9 @@ CLAUDE_MAX_WINDOW = 1_000_000
 # What `start` reports for a seat another operator holds. It is not a
 # failure: that operator's own command runs the seat and reports it.
 HELD = "held by another operator"
+# How `start` reports a seat that handed back on a provider's limit or a
+# pacing line: nothing failed, and the same `start` continues it.
+QUOTA_STOPPED = "quota-stopped: "
 
 
 def order(seats):
@@ -1393,29 +1394,87 @@ class Run:
         self.save(seat, state)
         retire_attempt(self, seat, turn_id, reason)
 
-    def turn(self, seat, index, timeout, wait_quota=None):
-        """Perform one turn, absorbing a quota refusal by waiting it out."""
-        deadline = None if wait_quota is None else time.time() + wait_quota
+    def resume_command(self, seat):
+        return f"quirework sop runs start {self.root} {seat}"
+
+    def turn(self, seat, index, timeout, pacer=None):
+        """Perform one turn, paced, and hand a provider's limit back.
+
+        Before anything is launched the pacer may refuse the turn, when the
+        account stands past a pause line or this command has spent its
+        budget. A provider that refuses or interrupts the turn anyway is
+        recovered as before, which leaves the seat resumable, and then the
+        pacer either waits for the reset (``on_pause = "wait"``) or raises
+        the ``pacing.Stop`` that ends the seat's part of the command.
+        """
+        pacer = pacer or pacing.Pacer()
+        spec = self.seats[seat]
+        name, model = spec["config"]["harness"], spec["config"].get("model")
+        turn_id = spec["turns"][index]["id"]
+        who = f"seat {seat}, turn {turn_id}"
         while True:
+            state = self.state(seat)
+            if turn_id in state["done"]:
+                return
+            if not state["pending"]:
+                # A pending turn is collected or recovered first, which buys
+                # nothing; only a new submission is paced.
+                try:
+                    pacer.gate(name, model, who=who, resume=self.resume_command(seat))
+                except pacing.Stop as stop:
+                    self.keep_stop(seat, turn_id, stop)
+                    raise
+                if state.pop("quota", None) is not None:
+                    self.save(seat, state)
             try:
-                return self.attempt_turn(seat, index, timeout)
+                result = self.attempt_turn(seat, index, timeout)
             except AuthStopped as stopped:
                 # No wait: either the host already holds a renewed login and
                 # the turn goes on at once, or recovery refuses and says why.
-                turn_id = self.seats[seat]["turns"][index]["id"]
                 self.recover_auth(seat, turn_id, stopped.detail)
+                continue
             except QuotaPaused as paused:
-                turn_id = self.seats[seat]["turns"][index]["id"]
+                record = self.record(seat, turn_id)
                 if paused.detail.get("phase") == "interrupted":
                     self.continue_after_quota(seat, turn_id, paused.detail)
                 else:
                     self.recover_quota(seat, turn_id, paused.detail)
-                delay = quota_delay(paused.detail)
-                # Recovery already left the seat resumable, so giving up here
-                # costs nothing but time: the next `run` continues the session.
-                if deadline is None or time.time() + delay > deadline:
+                # Recovery already left the seat resumable, so handing back
+                # costs nothing but time: the next `start` continues it.
+                try:
+                    pacer.stopped(
+                        name,
+                        model,
+                        paused.detail,
+                        who=who,
+                        resume=self.resume_command(seat),
+                        record=record,
+                    )
+                except pacing.Stop as stop:
+                    self.keep_stop(seat, turn_id, stop)
                     raise
-                time.sleep(delay)
+                continue
+            self.observe_turn(seat, turn_id, pacer)
+            return result
+
+    def keep_stop(self, seat, turn_id, stop):
+        """Keep why a seat handed back, for `inspect` to show until it goes on."""
+        state = self.state(seat)
+        state["quota"] = dict(stop.record(), turn=turn_id)
+        self.save(seat, state)
+
+    def observe_turn(self, seat, turn_id, pacer):
+        """Tell the pacer what the turn just banked says about its account."""
+        spec, state = self.seats[seat], self.state(seat)
+        name = spec["config"]["harness"]
+        pacer.observe(
+            name,
+            spec["config"].get("model"),
+            record=self.record(seat, turn_id) if name == "claude" else None,
+            rollout=pacing.codex_rollout(self.private(seat), state.get("session_id"))
+            if name == "codex"
+            else None,
+        )
 
     def attempt_turn(self, seat, index, timeout):
         self.verify()
@@ -1659,10 +1718,13 @@ class Run:
                     raise
                 time.sleep(1)
 
-    def run_seat(self, name, timeout=None, through=None, wait_quota=None):
+    def run_seat(self, name, timeout=None, through=None, pacer=None):
+        pacer = pacer or pacing.Pacer()
+        config = self.seats[name]["config"]
         with (
             lock(self.root / "locks" / f"{name}.lock"),
-            slot(self.seats[name]["config"]["harness"]),
+            pacer.slot(config["harness"], config.get("model")),
+            slot(config["harness"]),
         ):
             spec = self.seats[name]
             if spec["mode"] == "external":
@@ -1678,7 +1740,7 @@ class Run:
                 self.require_parent(name)
                 self.checkpoint(name)
             for index, turn in enumerate(spec["turns"]):
-                self.turn(name, index, timeout, wait_quota=wait_quota)
+                self.turn(name, index, timeout, pacer=pacer)
                 if through == turn["id"]:
                     return "paused"
             state = self.state(name)
@@ -1730,7 +1792,7 @@ class Run:
         if not state.get("complete") or state["pending"]:
             raise RuntimeError("parent has not completed; child was not submitted")
 
-    def run(self, selected=None, jobs=1, timeout=None, through=None, wait_quota=None):
+    def run(self, selected=None, jobs=1, timeout=None, through=None, pacer=None):
         if jobs < 1 or (timeout is not None and timeout <= 0):
             raise ValueError("jobs and timeout must be positive")
         names = selected or self.plan["order"]
@@ -1760,11 +1822,20 @@ class Run:
                     results[n] = "blocked by incomplete parent"
                 break
 
+            pacer = pacer or pacing.Pacer()
+
             def execute(n):
                 try:
-                    return self.run_seat(n, timeout, through, wait_quota)
+                    return self.run_seat(n, timeout, through, pacer)
                 except Held:
                     return HELD
+                except pacing.Stop as stop:
+                    # Nothing failed: the account's limit, or the operator's
+                    # pacing line, ended this seat's part of the command.
+                    # The notice goes out at once, so a main session reading
+                    # stderr learns of it while other seats still run.
+                    pacing.say(pacing.notice(stop.record()))
+                    return QUOTA_STOPPED + stop.reason()
                 except (
                     ValueError,
                     RuntimeError,
@@ -1810,9 +1881,30 @@ class Run:
             return f"turn {pending['turn']} pending with no process; {banked}"
         if spec["mode"] == "external":
             return f"awaiting external answers; {banked}"
+        if stop := state.get("quota"):
+            return (
+                f"quota-stopped at turn {stop.get('turn')}: {stop['reason']}; {banked}"
+            )
         if state["done"] or state.get("attempts") or state.get("session_id"):
             return banked
         return "not started"
+
+    def quota_status(self, name):
+        """A seat's hand-back on a limit: why, until when, how it goes on."""
+        stop = self.state(name).get("quota")
+        if not stop:
+            return None
+        return dict(
+            kind=stop.get("kind"),
+            turn=stop.get("turn"),
+            harness=stop.get("harness"),
+            reason=stop.get("reason"),
+            resets_at=stop.get("until"),
+            resets=pacing.when(stop.get("until"))
+            if stop.get("kind") != "budget"
+            else "not by time; a new command starts a new budget",
+            next=self.resume_command(name),
+        )
 
     def not_started(self):
         """The seats a bare `start` would launch for the first time.
@@ -1860,6 +1952,7 @@ class Run:
                     declared_turns=len(s["turns"]),
                     complete=self.state(name).get("complete", False),
                     pending=self.state(name)["pending"],
+                    quota=self.quota_status(name),
                     warnings=self.warnings(name),
                 )
                 for name, s in self.seats.items()
@@ -2072,18 +2165,6 @@ class AuthStopped(RuntimeError):
     def __init__(self, detail):
         super().__init__(detail.get("detail") or "Claude login revoked or expired")
         self.detail = detail
-
-
-def quota_delay(detail, now=None):
-    """Seconds to wait before resubmitting, from the provider's own reset."""
-    now = time.time() if now is None else now
-    resets = detail.get("resets_at")
-    if isinstance(resets, (int, float)) and resets > now:
-        # Two minutes past the stated reset: the provider's clock need not
-        # agree with this one, and a resubmission that lands early is only
-        # refused again.
-        return min(resets - now + 120, 6 * 3600)
-    return 300
 
 
 def retry(run, seat, turn):

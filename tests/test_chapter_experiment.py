@@ -624,3 +624,30 @@ def test_experiment_heading_check_accepts_typographic_apostrophes():
         exp.missing_headings(text, ("## Lines I'd underline", "## Couldn't place"))
         == []
     )
+
+
+def test_a_turn_past_a_pacing_line_leaves_nothing_pending(tmp_path, monkeypatch):
+    """The comparison is as it was, so the same `run` takes the turn later."""
+    import time
+
+    from quirework.providers import pacing
+
+    experiment = make_experiment(tmp_path, monkeypatch)
+    readings = tmp_path / "pacing"
+    pacing.save(
+        readings,
+        "codex",
+        pacing.Reading({"five_hour": (97, time.time() + 3600)}, time.time()),
+    )
+    monkeypatch.setattr(
+        exp, "canary", lambda *a: pytest.fail("nothing is launched past the line")
+    )
+    token = pacing.activate(pacing.Pacer({}, state_dir=lambda harness: readings))
+    try:
+        with pytest.raises(pacing.Stop) as paced:
+            experiment.turn("parent", "parent", "A fictional input", [], "start")
+    finally:
+        pacing.deactivate(token)
+    assert paced.value.kind == "paced"
+    assert paced.value.resume == f"quirework publish compare run {experiment.record}"
+    assert not experiment.state["pending"]

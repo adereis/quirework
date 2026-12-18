@@ -732,7 +732,7 @@ token budget with more turns than a reader can answer. A session longer
 than `--turns` is read in parts of nearly equal length, one part to a
 seat. A part's packet says which turns it holds, and its turns keep
 their numbers. The plan names every session it hands out in parts. The
-run engine runs the plan, and resumes it after a quota stop. Without
+run engine runs the plan, and continues it after a quota stop. Without
 `--out`, the plan takes a new directory in the project's private state,
 named for the day and the model, with a suffix for a second pass the
 same day. It prints the sessions by harness, the whole cost including

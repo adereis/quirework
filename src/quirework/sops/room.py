@@ -37,6 +37,7 @@ from quirework.core import usage as usage_records
 from quirework.providers import blind
 from quirework.providers import quota
 from quirework.providers import exits
+from quirework.providers import pacing
 from quirework.providers import reads
 from quirework.providers import models as drivers
 from quirework.runs import feed
@@ -1171,6 +1172,25 @@ def compaction(stream):
         return [{"timestamp": None, "tags": ["unreadable-stream"]}]
 
 
+def gate(root, n, name, config, resume):
+    """Refuse a turn the account cannot afford now, and say so in the trail.
+
+    Public because the roundtable paces its turns through it too. The stop is
+    kept as a ``paced`` event, which `status` reads to say why the seat was
+    not launched and when it can be.
+    """
+    try:
+        pacing.current().gate(
+            config["harness"],
+            config.get("model"),
+            who=f"seat {name}, round {n}",
+            resume=resume,
+        )
+    except pacing.Stop as stop:
+        event(root, round=n, seat=name, event="paced", stop=stop.record())
+        raise
+
+
 def run_seat(root, plan, seat, n, *, timeout=None):
     """Run one seat's turn for round ``n``: launch it, or resume its session."""
     name = seat["id"]
@@ -1199,6 +1219,7 @@ def run_seat(root, plan, seat, n, *, timeout=None):
     cold = n > 1 and not resume
     if resume:
         blind.require_session(work, config["harness"], resume)
+    gate(root, n, name, config, f"quirework sop room round {shown(root)} {n}")
     record.mkdir(parents=True)
     return launch_turn(
         root,
@@ -1426,6 +1447,14 @@ def launch_turn(
     state["status"] = status
     write(state_path(root, name), state)
     event(root, round=n, seat=name, event="collected", status=status, error=detail)
+    pacing.current().observe(
+        config["harness"],
+        config.get("model"),
+        record=record if config["harness"] == "claude" else None,
+        rollout=pacing.codex_rollout(private, state.get("session_id"))
+        if config["harness"] == "codex"
+        else None,
+    )
     return status
 
 
@@ -1469,6 +1498,9 @@ def continue_seat(root, n, name, *, timeout=None):
             f"{name} does not carry a provider quota stop in round {n}; "
             "diagnose the failure rather than taking the turn again"
         )
+    # Paced before the session is rewound or the attempt archived, so a turn
+    # the account cannot afford yet leaves the seat exactly as it was.
+    gate(root, n, name, config, continue_command(root, n, name))
     resume, prompt, rewound = recovery(
         record, root / "seats" / name, config["harness"], stop
     )
@@ -1508,6 +1540,41 @@ def continue_seat(root, n, name, *, timeout=None):
         attempt=number,
     )
     return launch_turn(root, plan, seat, n, prompt, resume, timeout=timeout)
+
+
+def continue_command(root, n, name):
+    return f"quirework sop room continue {shown(root)} {n} {name}"
+
+
+def met_limit(root, plan, seat, n, *, timeout=None, again=None):
+    """A seat's turn the provider stopped: wait it out and continue, or hand back.
+
+    Returns the seat's outcome once the wait is over and the turn taken
+    again, or ``quota`` when the command hands control back, with the notice
+    already said on stderr. Public for the roundtable, which passes ``again``
+    to take the turn its own way.
+    """
+    name = seat["id"]
+    config = seat_config(plan, seat)
+    again = again or (lambda: continue_seat(root, n, name, timeout=timeout))
+    outcome = "quota"
+    while outcome == "quota":
+        record = root / "records" / name / f"r{n:03d}"
+        stop = quota.classify(config["harness"], record)
+        try:
+            pacing.current().stopped(
+                config["harness"],
+                config.get("model"),
+                stop,
+                who=f"seat {name}, round {n}",
+                resume=continue_command(root, n, name),
+                record=record,
+            )
+        except pacing.Stop as limit:
+            pacing.say(pacing.notice(limit.record()))
+            return "quota"
+        outcome = again()
+    return outcome
 
 
 def recovery(record, work, harness, stop):
@@ -1613,8 +1680,18 @@ def run_round(root, n, *, jobs=1, timeout=None, past=()):
             if halted.is_set():
                 event(root, round=n, seat=seat["id"], event="held-back")
                 return seat["id"], "held back"
+            config = seat_config(plan, seat)
             try:
-                outcome = run_seat(root, plan, seat, n, timeout=timeout)
+                with pacing.current().slot(config["harness"], config.get("model")):
+                    outcome = run_seat(root, plan, seat, n, timeout=timeout)
+                    if outcome == "quota":
+                        outcome = met_limit(root, plan, seat, n, timeout=timeout)
+            except pacing.Stop as stop:
+                # A pacing line, not a failure: nothing was launched, and
+                # running the round again takes the turn.
+                pacing.say(pacing.notice(stop.record()))
+                halted.set()
+                return seat["id"], "paced"
             except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
                 event(root, round=n, seat=seat["id"], event="stopped", error=str(e))
                 return seat["id"], f"stopped: {e}"
@@ -1637,7 +1714,12 @@ def run_round(root, n, *, jobs=1, timeout=None, past=()):
         # waits the provider out, continues that seat, and runs the round
         # again to take the held-back seats' turns and close it.
         stopped = sorted(k for k, v in results.items() if v == "quota")
-        back = [s["id"] for s in speakers if results.get(s["id"]) == "held back"]
+        # A seat a pacing line kept from launching is owed its turn like one
+        # held back, and the same run of the round again takes it.
+        back = [
+            s["id"] for s in speakers if results.get(s["id"]) in ("held back", "paced")
+        ]
+        paced = [s["id"] for s in speakers if results.get(s["id"]) == "paced"]
         if stopped or back:
             event(
                 root,
@@ -1645,9 +1727,12 @@ def run_round(root, n, *, jobs=1, timeout=None, past=()):
                 event="round-held",
                 waiting_on=stopped,
                 held_back=back,
+                paced=paced,
                 past=sorted(past & names & set(stopped)),
             )
             results["_board"] = {"held": stopped, "held_back": back}
+            if paced:
+                results["_board"]["paced"] = paced
             return results
         results["_board"] = promote(root, n)
     return results
@@ -1690,6 +1775,8 @@ def run_until(root, *, limit=None, jobs=1, timeout=None):
         held = outcome["_board"].get("held")
         if held:
             return played, f"held on {', '.join(held)}"
+        if paced := outcome["_board"].get("paced"):
+            return played, f"held: pacing kept {', '.join(paced)} from starting"
         signal = outcome["_board"]["convergence"]
         if signal["converged"] and not plan.get("phases"):
             return played, f"converged on {signal['reason']}"
@@ -1781,6 +1868,15 @@ def status(root):
         # Recorded as held back when the round paused; still owed a turn
         # only until a later run of the round launches it.
         still_held["held_back"] = held_back(root, still_held.get("round"), rows)
+        # Why pacing kept a seat from launching, latest first, for a seat
+        # still owed its turn: the line it stood past and when it lifts.
+        still_held["paced"] = {
+            r["seat"]: r.get("stop") or {}
+            for r in rows
+            if r.get("event") == "paced"
+            and r.get("round") == still_held.get("round")
+            and r.get("seat") in still_held["held_back"]
+        }
     # An operator writes `chair/r<NNN>.md` before opening round NNN and has
     # nothing else to confirm it will be picked up, or to notice one left over
     # from a round that has already run.
@@ -2027,11 +2123,20 @@ def _render(value):
                 if n == number
             }
         )
-        lines.append(
-            f"  HELD: round {number} waiting on {', '.join(waiting)} "
-            f"(provider quota{f'; resets {reset_text(resets[0])}' if resets else ''})"
-        )
-        back = value["held"].get("held_back") or []
+        if waiting:
+            lines.append(
+                f"  HELD: round {number} waiting on {', '.join(waiting)} "
+                f"(provider quota{f'; resets {reset_text(resets[0])}' if resets else ''})"
+            )
+        else:
+            lines.append(f"  HELD: round {number}, paced")
+        paced = value["held"].get("paced") or {}
+        for name, stop in paced.items():
+            lines.append(
+                f"  paced: {name} not launched; {stop.get('reason', 'a pacing line')}"
+                + (f"; lifts {pacing.when(stop['until'])}" if stop.get("until") else "")
+            )
+        back = [b for b in value["held"].get("held_back") or [] if b not in paced]
         if back:
             lines.append(f"  held back: {', '.join(back)}, not yet launched this round")
     lines.append("")
@@ -2357,10 +2462,20 @@ class Feed:
         waiting = ", ".join(self.labels.get(s, s) for s in row.get("waiting_on") or [])
         back = ", ".join(self.labels.get(s, s) for s in row.get("held_back") or [])
         held = f"; held back, not launched: {back}" if back else ""
+        on = f"a provider limit, waiting on {waiting}" if waiting else "a pacing line"
         return self.page.event(
             row["t"],
-            f"round {row['round']} held on a provider limit, waiting on {waiting}"
-            f"{held}; `status` names the command that continues it",
+            f"round {row['round']} held on {on}{held}; `status` names the "
+            "command that continues it",
+        )
+
+    def on_paced(self, row):
+        stop = row.get("stop") or {}
+        lifts = f"; lifts {pacing.when(stop['until'])}" if stop.get("until") else ""
+        return self.page.event(
+            row["t"],
+            f"{self.who(row)} not launched: {stop.get('reason', 'a pacing line')}"
+            f"{lifts}",
         )
 
     def on_round_resumed(self, row):
@@ -2371,7 +2486,7 @@ class Feed:
     def on_held_back(self, row):
         return self.page.event(
             row["t"],
-            f"{self.who(row)} held back: a seat before it stopped on a provider limit",
+            f"{self.who(row)} held back: the round is held on a limit",
         )
 
     def on_budget_extended(self, row):
@@ -2689,6 +2804,7 @@ def main(argv=None):
         help="a seat stopped on a provider limit that the round should not "
         "wait for; promote then files it absent (repeatable)",
     )
+    pacing.add_arguments(turn)
 
     for name, help_text in (
         ("open", "republish a round's board"),
@@ -2705,12 +2821,14 @@ def main(argv=None):
     again.add_argument("number", type=int)
     again.add_argument("seat")
     again.add_argument("--timeout", type=float, default=None)
+    pacing.add_arguments(again)
 
     loop = sub.add_parser("rounds", help="run rounds until the room converges")
     loop.add_argument("root")
     loop.add_argument("--to", type=int, default=None, help="stop at this round")
     loop.add_argument("--jobs", type=int, default=1)
     loop.add_argument("--timeout", type=float, default=None)
+    pacing.add_arguments(loop)
 
     more = sub.add_parser("extend", help="raise the room's round budget")
     more.add_argument("root")
@@ -2776,6 +2894,20 @@ def main(argv=None):
             )
         return 0
     root = room_root(args.root)
+    if args.command in ("round", "continue", "rounds"):
+        token = pacing.activate(pacing.Pacer(pacing.configured(args)))
+        try:
+            return _paced_command(args, root)
+        except pacing.Stop as stop:
+            pacing.say(pacing.notice(stop.record()))
+            return pacing.EXIT_QUOTA
+        finally:
+            pacing.deactivate(token)
+    return _command(args, root)
+
+
+def _paced_command(args, root):
+    """The commands that launch seats; each exits 75 when a limit held it."""
     if args.command == "round":
         with narrating(root):
             played = run_round(
@@ -2788,15 +2920,30 @@ def main(argv=None):
         for name, outcome in played.items():
             detail = json.dumps(outcome) if isinstance(outcome, dict) else outcome
             print(f"{name}: {detail}")
-        if played["_board"].get("held"):
+        if played["_board"].get("held") or played["_board"].get("held_back"):
             print(f"next: {next_step(status(root))}")
-    elif args.command == "continue":
+            failed = any(
+                isinstance(v, str) and v.startswith("stopped:") for v in played.values()
+            )
+            # A seat that failed is reported as the command always reported
+            # it; only a round held by a limit alone says so in its status.
+            return 0 if failed else pacing.EXIT_QUOTA
+        return 0
+    if args.command == "continue":
         # Not `status`: that name is a function in this module, and binding it
         # here makes it local to `main` for the whole body, so every other
         # command's call to it raises UnboundLocalError.
         with narrating(root):
             outcome = continue_seat(root, args.number, args.seat, timeout=args.timeout)
+            if outcome == "quota":
+                _, plan = load(root)
+                seat = next(
+                    s for s in plan["seats"] if s["id"] == seat_named(plan, args.seat)
+                )
+                outcome = met_limit(root, plan, seat, args.number, timeout=args.timeout)
         print(f"{args.seat}: {outcome}")
+        if outcome == "quota":
+            return pacing.EXIT_QUOTA
         if outcome == "answered":
             if held_back(root, args.number):
                 print(
@@ -2808,17 +2955,16 @@ def main(argv=None):
                     "now close the round: quirework sop room promote "
                     f"{shown(root)} {args.number}"
                 )
-    elif args.command == "open":
-        print(open_round(root, args.number) or "silent round; no board")
-    elif args.command == "rounds":
+        return 0
+    if args.command == "rounds":
         with narrating(root):
             played, why = run_until(
                 root, limit=args.to, jobs=args.jobs, timeout=args.timeout
             )
         for number, outcome in played:
             held = outcome["_board"].get("held")
+            back = outcome["_board"].get("held_back") or []
             if held:
-                back = outcome["_board"].get("held_back") or []
                 close = (
                     f"round {number} again to take {', '.join(back)}'s turns"
                     if back
@@ -2830,12 +2976,26 @@ def main(argv=None):
                     f"{shown(root)} {number} SEAT, then {close}"
                 )
                 continue
+            if back:
+                print(
+                    f"round {number}: held, pacing kept {', '.join(back)} from "
+                    f"starting; once the window allows, run quirework sop room "
+                    f"round {shown(root)} {number}"
+                )
+                continue
             signal = outcome["_board"]["convergence"]
             print(
                 f"round {number}: {len(outcome['_board']['posted'])} posted, "
                 f"novelty {signal['novelty']}%, closing {signal['closing']}"
             )
         print(f"stopped: {why}")
+        return pacing.EXIT_QUOTA if why.startswith("held") else 0
+
+
+def _command(args, root):
+    """The commands that read or repair a room and launch no seat."""
+    if args.command == "open":
+        print(open_round(root, args.number) or "silent round; no board")
     elif args.command == "extend":
         print(f"this room may now run {extend(root, args.rounds)} rounds")
     elif args.command == "promote":

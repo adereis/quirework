@@ -448,3 +448,70 @@ def test_a_capture_whose_dialogue_grew_is_analyzed_again(tmp_path, monkeypatch):
     assert not hit
     assert entry["sha256"] == old_sha
     assert "analyzed_sha256" not in entry
+
+
+# --------------------------------------------------------------------------- #
+# a provider limit ends the sweep
+# --------------------------------------------------------------------------- #
+def _sweep(tmp_path, monkeypatch, returned):
+    """One staged render of a fictional source, and an analyst that answers so."""
+    import subprocess
+
+    from quirework.providers import pacing
+
+    root = coldread.current_project().root
+    (root / "sessions").mkdir(parents=True, exist_ok=True)
+    (root / "sessions" / "s.jsonl").write_text("{}\n")
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    (stage / "s.md").write_text(
+        "<!-- coldread-source: sessions/s.jsonl abc -->\nA fictional session.\n"
+    )
+    monkeypatch.setattr(coldread, "_render_out", lambda scope: stage)
+    monkeypatch.setattr(coldread, "_load_brief", lambda scope: "Read {TRANSCRIPT}")
+    monkeypatch.setattr(coldread, "_reports_tmp", lambda: tmp_path / "reports")
+    monkeypatch.setattr(coldread, "load_manifest", lambda: {"sources": {}})
+    monkeypatch.setattr(coldread.canary, "require", lambda *a: "proven")
+    monkeypatch.setattr(coldread, "seat_dir", lambda: tmp_path)
+    monkeypatch.setattr(coldread, "confine", lambda argv, *a, **k: argv)
+    launched = []
+
+    def run(*a, **k):
+        launched.append(a)
+        return subprocess.CompletedProcess(a, *returned)
+
+    monkeypatch.setattr(coldread.subprocess, "run", run)
+    monkeypatch.setattr(
+        pacing, "default_state_dir", lambda harness: tmp_path / "pacing" / harness
+    )
+    return launched
+
+
+def test_the_first_limit_ends_the_sweep_and_names_the_reset(
+    tmp_path, monkeypatch, capsys
+):
+    from quirework.providers import pacing
+
+    refused = (1, "", "Claude AI usage limit reached|4000000000")
+    launched = _sweep(tmp_path, monkeypatch, refused)
+    assert coldread.cmd_analyze([]) == pacing.EXIT_QUOTA
+    assert len(launched) == 1
+    said = capsys.readouterr().err
+    assert "the analysis of s.md was refused" in said
+    assert "resets: " in said and "(in " in said
+    assert "continue: quirework provenance coldread analyze" in said
+
+
+def test_an_analysis_past_a_pacing_line_is_not_started(tmp_path, monkeypatch):
+    import time
+
+    from quirework.providers import pacing
+
+    launched = _sweep(tmp_path, monkeypatch, (0, "a report", ""))
+    pacing.save(
+        tmp_path / "pacing" / "claude",
+        "claude",
+        pacing.Reading({"five_hour": (97, time.time() + 3600)}, time.time()),
+    )
+    assert coldread.cmd_analyze([]) == pacing.EXIT_QUOTA
+    assert launched == []

@@ -602,10 +602,13 @@ machine shares: `provenance.home` (see [Provenance](#provenance)),
 one person and names whom each was for, `copies.author`, the name your
 own copies are made for, and `kindle.targets`, `kindle.reader_targets`
 and `kindle.inbox`, the reading devices `publish kindle` delivers a copy
-to and the folder the Kindle app's notebooks are shared into. The log
-names people, and so do `copies.author` and `kindle.reader_targets`, so
-`publish copy` refuses a log inside the project, where a commit could
-carry it. A key it does not read is refused, as in a project's file.
+to and the folder the Kindle app's notebooks are shared into. It also
+holds `[pacing]`, how far a command may spend a provider account (see
+[Pacing](#pacing)), since an account belongs to the person rather than
+to a book. The log names people, and so do `copies.author` and
+`kindle.reader_targets`, so `publish copy` refuses a log inside the
+project, where a commit could carry it. A key it does not read is
+refused, as in a project's file.
 
 `kindle.targets` is a list of rules, each choosing devices as the Kindle
 store lists them, by kind or by name:
@@ -1444,12 +1447,12 @@ pytest_plugins = ["quirework.testing"]
 
 For the session, `HOME` and the four XDG trees point into a sandbox of
 its own, `QUIREWORK_PROVENANCE_HOME` and `CODEX_HOME` are dropped, and
-usage records and live canaries are switched off. A write that still
-reaches the person's own XDG trees, a harness's home or the provenance
-home fails the test that made it. Tools installed with `pip --user` and
-the user's fonts stay usable. Git's per-user settings do not reach a
-test, so a test that commits names its author, as
-`git -c user.name=... -c user.email=...` does. The list of locations
+usage records, live canaries and pacing's `agy usage` probe are switched
+off. A write that still reaches the person's own XDG trees, a harness's
+home or the provenance home fails the test that made it. Tools installed
+with `pip --user` and the user's fonts stay usable. Git's per-user
+settings do not reach a test, so a test that commits names its author,
+as `git -c user.name=... -c user.email=...` does. The list of locations
 ships with Quirework, so one a later release adds is covered with no
 edit here, and Quirework's own suite loads the same plugin.
 
@@ -1521,6 +1524,127 @@ Recording never costs a command its result. A store that cannot be
 written is reported once on stderr and then left alone for the rest of
 the process. `quirework config check` resolves a configured `store` so a
 typo fails where somebody is asking rather than on every later command.
+
+## Pacing
+
+Every command that runs seats paces them against the provider account's
+two windows, the 5-hour one and the weekly one. Before each turn it
+reads where the account stands. Past a line, it starts nothing more and
+hands control back. Nothing in a run says how much of the week is left,
+and a provider says so only once it is gone, so without pacing one large
+run can spend a whole week that nobody meant to spend.
+
+Pacing is on by default, with these lines:
+
+| Window | Pauses at |
+|--------|-----------|
+| 5-hour | 95% |
+| weekly, 16 hours or more before its reset | 95% |
+| weekly, less than 16 hours before its reset | 98% |
+| weekly, less than 2 hours before its reset | no line, only the limit |
+
+The weekly line rises as the reset nears, because allowance left unspent
+at the reset is lost anyway. So a weekly pause can lift before the
+reset: a run paused at 96% with 20 hours left may go on at the 16-hour
+mark, when the line moves to 98%. Past 50% of the 5-hour window, no more
+than three seats on that account run at once, whatever `--jobs` says;
+seats already running keep running, and the next one waits for one to
+finish.
+
+Everything here is a setting. The per-user file holds your own choice, a
+project's `quirework.toml` or `quirework.local.toml` overrides it, and a
+flag overrides both for one command:
+
+```toml
+# ~/.config/quirework/config.toml
+[pacing]
+enabled = true      # false: no lines, cap or budget
+five_hour = 95      # the 5-hour window's line; 100 means only the limit
+weekly = 95         # the weekly line, far from its reset
+weekly_late = 98    # the weekly line, within late_hours of its reset
+late_hours = 16
+free_hours = 2      # no weekly line this close to its reset
+advise_at = 50      # past this share of the 5-hour window ...
+max_parallel = 3    # ... at most this many seats at once
+budget = 0          # weekly points one command may spend; 0 for none
+on_pause = "stop"   # or "wait"
+margin = 120        # seconds after a reset before going on
+```
+
+`budget` is for a run whose size nobody has measured. With
+`budget = 20`, one command stops once the account's weekly window has
+risen 20 points since the command began, wherever the lines are. A new
+command starts a new budget, so the budget bounds each step, not the
+week.
+
+Each command that runs seats takes `--pacing KEY=VALUE`, repeatable, and
+`--no-pacing`. `--pacing weekly=99` spends further into one week on
+purpose. `--pacing on_pause=wait` lets one long run go on by itself.
+`--no-pacing` drops the lines, the cap and the budget for one command. A
+provider's own refusal still stops it.
+
+### What a paced command does
+
+By default, `on_pause = "stop"`, a command never waits. At a pause line
+it launches nothing more. When a provider refuses or interrupts a turn
+anyway, the command keeps the session and whatever the seat already
+wrote, exactly as before, and stops. Either way it exits with status 75
+and prints, on stderr, the seat or turn, the provider, why it stopped,
+the reset time when it is known, and the exact command that continues
+it:
+
+```text
+quota: seat ada, turn chapter-2 was refused: the claude provider refused the turn before the model ran: You've hit your session limit
+  resets: 2033-05-18 15:00 UTC (in 2h 14m)
+  continue: quirework sop runs start /path/to/run ada
+```
+
+Status 75 means that the command stopped on a limit and nothing failed.
+A command where something also failed exits as it always did, so a
+failure is never mistaken for a pause. The status commands show a seat
+that stopped this way until it goes on: `sop runs inspect` under each
+seat's `quota`, `sop review status` under `quota`,
+`sop workshop inspect` under each writer's `quota`, and
+`sop room status` and `sop roundtable status` in their `HELD` and
+`paced` lines. Each shows why the seat stopped, when the window lifts,
+and the command that continues it.
+
+With `on_pause = "wait"` the command sleeps until the window lifts, plus
+`margin`, and goes on. It says on stderr what it is waiting for and
+until when, so a waiting command is never silent. It waits out a
+provider's refusal the same way, and then continues the stopped turn in
+its own session. It never waits for a reset that the provider did not
+state, and it never waits out a spent budget. Either one stops the
+command, as `stop` would.
+
+### Where the readings come from
+
+No reading costs a model call. A Claude seat's own event stream reports
+both windows on every turn. A Codex seat's rollout reports them in its
+token counts. Antigravity answers `agy usage --json` for each of its
+model groups, and a seat is paced by the group its model draws on. A
+provider's refusal is a reading too: the window it names stays full
+until the reset it states. Antigravity states that reset as a span
+("Resets in 2h10m"), which is read from the moment of the stop.
+
+The latest reading for each account is kept in the account's state
+directory (`providers.<harness>.state`, under
+`~/.local/state/quirework/accounts` by default), so a command started
+after another stopped at a line does not launch a turn blind. Two
+projects that share an account share these readings, as they share its
+limits. A command's first turn on an account nobody has read yet goes
+ahead, and its answer brings the first reading.
+
+`QUIREWORK_PACING_PROBE=0` stops a process from running `agy usage`, so
+an Antigravity seat there is paced only by what its own stops report.
+`quirework.testing` sets it (see "A test suite of the project's own").
+
+Other programs spend the same account, so a reading can be behind the
+account. Pacing narrows the gap that a provider's refusal closes, and
+the refusal is still handled as above. A run whose record was prepared
+before pacing existed runs the executor it froze, so no line applies to
+it. `start` tells such a record to stop at a provider's limit rather
+than wait, unless `on_pause` is `wait`.
 
 ## Project policy and extensions
 

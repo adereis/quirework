@@ -214,9 +214,12 @@ Delivery is a separate choice from exposure: plain text, prose with its
 figures, rendered PDF pages, native file attachments. A pending request
 is never blindly resubmitted, a run stopped by a quota limit is
 continued in its own session rather than restarted, and a compaction
-event is always reported even when the answer looks fine.
-`sop runs watch` follows a run as it goes, and `export` hands back the
-answers and a sanitized receipt.
+event is always reported even when the answer looks fine. Seats are
+paced against the account's 5-hour and weekly windows: past a line you
+choose, a command starts nothing more, exits with status 75 and names
+the command that continues it, so one run never spends the week unless
+you say it may. `sop runs watch` follows a run as it goes, and `export`
+hands back the answers and a sanitized receipt.
 
 The five patterns build on that engine, and what tells them apart is who
 sees what. A writers room (`sop room`) develops one answer through
@@ -410,7 +413,7 @@ quirework provenance search 'an earlier idea'
 quirework sop list
 quirework sop explain review
 quirework sop runs prepare plan.json /path/to/private/run
-quirework sop runs start /path/to/private/run --timeout 60 --wait-quota 0
+quirework sop runs start /path/to/private/run --timeout 60
 quirework sop runs watch /path/to/private/run
 ```
 

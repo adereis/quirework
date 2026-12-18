@@ -58,7 +58,7 @@ def panel(tmp_path):
 def test_the_rest_start_while_the_trial_seat_runs(panel, monkeypatch):
     entered, finish = threading.Event(), threading.Event()
 
-    def turn(self, seat, index, timeout, wait_quota=None):
+    def turn(self, seat, index, timeout, pacer=None):
         if seat == "trial":
             entered.set()
             assert finish.wait(10)

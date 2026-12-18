@@ -52,6 +52,7 @@ SECTIONS = frozenset(
         "checks",
         "extensions",
         "usage",
+        "pacing",
     }
 )
 
@@ -921,6 +922,23 @@ USER_KEYS = {
     "copies": frozenset({"log", "author"}),
     "kindle": frozenset({"inbox", "targets", "reader_targets"}),
     "provenance": frozenset({"home"}),
+    # How seats are paced against an account's windows: an account belongs to
+    # the person, so its pacing does too, and a project may override it.
+    "pacing": frozenset(
+        {
+            "enabled",
+            "five_hour",
+            "weekly",
+            "weekly_late",
+            "late_hours",
+            "free_hours",
+            "advise_at",
+            "max_parallel",
+            "budget",
+            "on_pause",
+            "margin",
+        }
+    ),
 }
 
 # Parsed per-user configurations, keyed by the file's path and checked against

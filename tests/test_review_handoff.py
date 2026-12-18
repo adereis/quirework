@@ -254,7 +254,13 @@ def test_a_short_status_keeps_what_a_poll_asks_and_drops_the_rest(project):
         )
     )
     short = review.short_status(review.status(RUN, store=record.parent))
-    assert set(short) == {"run", "turns", "uncollected_turns", "continuable"}
+    assert set(short) == {
+        "run",
+        "turns",
+        "uncollected_turns",
+        "continuable",
+        "quota",
+    }
     assert short["turns"] == [
         {
             "turn": "01",

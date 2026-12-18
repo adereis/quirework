@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+import time
 from contextlib import nullcontext
 
 import pytest
@@ -10,6 +11,7 @@ from conftest import native_session
 
 from quirework.providers import blind
 from quirework.providers import models as drivers
+from quirework.providers import pacing
 from quirework.providers import quota
 from quirework.runs.storage import read, write
 from quirework.sops import room, roundtable
@@ -1298,3 +1300,59 @@ def test_a_table_followed_live_tells_its_turns_posts_and_mail(table, monkeypatch
     assert "Do you like Barnacle?" in full
     # Once on the board, not again from the outbox it was delivered from.
     assert full.count("I propose Barnacle.") == 1
+
+
+# --------------------------------------------------------------------------- #
+# pacing
+# --------------------------------------------------------------------------- #
+def account_at(tmp_path, harness, percent):
+    """The account's 5-hour window at ``percent``, resetting in an hour."""
+    pacing.save(
+        tmp_path / "pacing" / harness,
+        harness,
+        pacing.Reading({"five_hour": (percent, time.time() + 3600)}, time.time()),
+    )
+
+
+@pytest.fixture
+def readings_here(tmp_path, monkeypatch):
+    """Every pacer the commands make keeps its readings in the test's directory."""
+    monkeypatch.setattr(
+        pacing, "default_state_dir", lambda harness: tmp_path / "pacing" / harness
+    )
+
+
+def test_a_turn_past_a_pacing_line_is_not_started_and_the_table_waits(
+    table, monkeypatch, tmp_path, readings_here, capsys
+):
+    seats = Seats(monkeypatch)
+    _, plan = roundtable.load(table)
+    first = roundtable.seat_by(plan, order(table, 1)[0])
+    account_at(tmp_path, first["config"]["harness"], 97)
+
+    assert roundtable.main(["run", str(table)]) == pacing.EXIT_QUOTA
+    assert seats.prompts == [], "nothing was launched past the line"
+    out = capsys.readouterr()
+    assert "was not started" in out.err
+    assert "paced:" in out.out and "roundtable run" in out.out
+    where = roundtable.status(table)["next"]
+    assert where["kind"] == "paced" and where["seat"] == first["id"]
+    assert not (table / "board" / "rounds").exists() or not any(
+        (table / "board" / "rounds").iterdir()
+    ), "the round was not opened for a turn that did not start"
+
+    account_at(tmp_path, first["config"]["harness"], 10)
+    assert roundtable.main(["turn", str(table)]) == 0
+    assert seats.prompts[0]["seat"] == first["id"]
+
+
+def test_a_held_turn_exits_with_the_limit_status_and_names_its_reset(
+    table, monkeypatch, readings_here, capsys
+):
+    seats = Seats(monkeypatch)
+    first = order(table, 1)[0]
+    seats.statuses[(first, 1)] = "quota"
+    assert roundtable.main(["turn", str(table)]) == pacing.EXIT_QUOTA
+    out = capsys.readouterr().out
+    assert "provider limit; after it resets (" in out
+    assert "roundtable continue" in out

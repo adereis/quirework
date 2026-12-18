@@ -77,6 +77,8 @@ from quirework.providers.blind import NO_MCP
 from quirework.providers.blind import confine
 from quirework.providers.blind import seat_dir
 from quirework.providers import canary
+from quirework.providers import pacing
+from quirework.providers import quota
 from quirework.provenance import lineage as LINEAGE
 from quirework.provenance import rulings as RULINGS
 from quirework.provenance import scope as SCOPE
@@ -1121,7 +1123,10 @@ def cmd_analyze(args):
     parser.add_argument("--oldest", action="store_true")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--timeout", type=int, default=ANALYZE_TIMEOUT_S)
+    pacing.add_arguments(parser)
     selected = parser.parse_args(args)
+    pacer = pacing.Pacer(pacing.configured(selected))
+    again = "quirework provenance coldread analyze"
     only, model, dry, oldest = (
         selected.only,
         selected.model,
@@ -1220,6 +1225,13 @@ def cmd_analyze(args):
             f"via claude -p --model {model} ...",
             flush=True,
         )
+        try:
+            # The analyst prints only its report, so it leaves no reading of
+            # its own; the gate reads what other seats on the account left.
+            pacer.gate("claude", model, who=f"the analysis of {rp.name}", resume=again)
+        except pacing.Stop as stop:
+            pacing.say(pacing.notice(stop.record()))
+            return pacing.EXIT_QUOTA
         if proven is None:
             try:
                 proven = canary.require("cold-read analyst", "claude", _analyst_twin)
@@ -1243,6 +1255,32 @@ def cmd_analyze(args):
             # A capped/errored run may say nothing on stderr; show stdout's
             # tail too so the reason is not a blank.
             why = (res.stderr.strip() or res.stdout.strip())[:200]
+            if quota.LIMIT_TEXT.search(why):
+                # The account's limit, not this render's fault: stop at the
+                # first one and hand back, since every render after it would
+                # be refused the same way. Recorded reports are cache hits.
+                resets = re.search(r"\|(\d{9,})\b", why)
+                detail = dict(
+                    phase="refused",
+                    scope="quota",
+                    resets_at=int(resets[1]) if resets else None,
+                    detail=why,
+                )
+                try:
+                    pacer.stopped(
+                        "claude",
+                        model,
+                        detail,
+                        who=f"the analysis of {rp.name}",
+                        resume=f"{again} (recorded reports are skipped)",
+                    )
+                except pacing.Stop as stop:
+                    pacing.say(pacing.notice(stop.record()))
+                    return pacing.EXIT_QUOTA
+                # Taken again once the rest of the sweep has had its turn.
+                renders.append(rp)
+                print(f"  the window has reset; {rp.name} is taken again", flush=True)
+                continue
             print(f"  claude exited {res.returncode}: {why} -- skipped", flush=True)
             consec_fail += 1
             continue

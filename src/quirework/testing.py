@@ -26,6 +26,8 @@ For the whole session the plugin gives the process a home of its own:
 - ``QUIREWORK_USAGE=0`` records no command use, and ``QUIREWORK_CANARY=0``
   refuses any launch whose canary a test did not stub, rather than spend a
   real model's tokens;
+- ``QUIREWORK_PACING_PROBE=0`` keeps pacing from asking a real ``agy`` how
+  much of the account is left;
 - ``PYTHONUSERBASE`` keeps naming the real user base, so a tool installed
   with ``pip --user`` (Quarto, for one) still runs in a subprocess, and the
   user's fonts stay visible through links into the real font directories.
@@ -77,7 +79,11 @@ _TREES = {
     "XDG_DATA_HOME": ".local/share",
 }
 _DROPPED = ("QUIREWORK_PROVENANCE_HOME", "CODEX_HOME")
-_SWITCHED_OFF = {"QUIREWORK_USAGE": "0", "QUIREWORK_CANARY": "0"}
+_SWITCHED_OFF = {
+    "QUIREWORK_USAGE": "0",
+    "QUIREWORK_CANARY": "0",
+    "QUIREWORK_PACING_PROBE": "0",
+}
 # What the replaced variables were, kept for `real_environment` and passed
 # to a nested session the same way as the sandbox itself.
 _REAL = "QUIREWORK_TEST_REAL_ENVIRONMENT"

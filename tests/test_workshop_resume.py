@@ -2,11 +2,12 @@
 
 import json
 import subprocess
+import time
 
 import pytest
 
 from quirework.project import Project, project_scope
-from quirework.providers import blind, quota
+from quirework.providers import blind, pacing, quota
 from quirework.sops import workshop
 from conftest import native_session
 
@@ -310,3 +311,88 @@ def test_a_resume_that_lands_in_another_session_is_refused(stopped):
     with pytest.raises(RuntimeError, match="did not continue its own session"):
         workshop.collect(run, writer)
     assert json.loads((record / "state.json").read_text())["status"] == "failed"
+
+
+# --------------------------------------------------------------------------- #
+# pacing and the hand-back
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def readings_here(tmp_path, monkeypatch):
+    """Every pacer the commands make keeps its readings in the test's directory."""
+    monkeypatch.setattr(
+        pacing, "default_state_dir", lambda harness: tmp_path / "pacing" / harness
+    )
+
+
+def account_at(tmp_path, percent):
+    pacing.save(
+        tmp_path / "pacing" / "claude",
+        "claude",
+        pacing.Reading({"seven_day": (percent, time.time() + 90 * 3600)}, time.time()),
+    )
+
+
+def test_a_stopped_writer_is_handed_back_with_its_resume_command(
+    stopped, readings_here
+):
+    run, writer, record = stopped
+    stream = (record / "events.jsonl").read_text()
+
+    def stops():
+        # What a launch that met the limit leaves: a stream of its own.
+        (record / "events.jsonl").unlink()
+        (record / "events.jsonl").write_text(stream)
+        raise RuntimeError("Claude has no successful completed result")
+
+    with pytest.raises(pacing.Stop) as handed:
+        workshop.paced(run, writer, take=stops)
+    assert handed.value.kind == "interrupted"
+    kept = json.loads((record / "state.json").read_text())["quota"]
+    assert kept["resume"] == workshop.resume_command(run, writer)
+    item = workshop.inspect(run)["writers"][writer]
+    assert item["quota"]["next"] == workshop.resume_command(run, writer)
+    assert item["quota"]["resets"] == "the provider stated no reset"
+
+
+def test_a_resume_past_a_pacing_line_leaves_the_writer_as_it_was(
+    stopped, tmp_path, readings_here, capsys
+):
+    run, writer, record = stopped
+    native_session(run / "writers" / writer, "claude", "sid-1")
+    account_at(tmp_path, 96)
+    assert workshop.main(["resume", str(run), writer]) == pacing.EXIT_QUOTA
+    assert "was not started" in capsys.readouterr().err
+    state = json.loads((record / "state.json").read_text())
+    assert state["status"] == "failed" and not state.get("attempts")
+    assert (record / "events.jsonl").exists(), "nothing was archived"
+
+
+def test_a_run_past_a_pacing_line_launches_nothing_and_says_so(
+    stopped, tmp_path, readings_here, monkeypatch
+):
+    run, writer, record = stopped
+    state = json.loads((record / "state.json").read_text())
+    state["status"] = "prepared"
+    (record / "state.json").write_text(json.dumps(state))
+    monkeypatch.setattr(
+        workshop.drivers,
+        "canary",
+        lambda *a, **k: pytest.fail("nothing is launched past the line"),
+    )
+    account_at(tmp_path, 96)
+    assert workshop.main(["run", str(run)]) == pacing.EXIT_QUOTA
+    item = workshop.inspect(run)["writers"][writer]
+    assert item["status"] == "prepared"
+    assert item["quota"]["kind"] == "paced"
+    assert item["quota"]["next"] == f"quirework sop workshop run {run} {writer}"
+
+
+def test_a_resume_refused_before_launch_is_not_taken_for_a_new_stop(
+    stopped, readings_here
+):
+    """The earlier stop's stream is still there, and it is not news: a resume
+    refused because the session is gone says so, not that a limit hit."""
+    run, writer, _ = stopped
+    with pytest.raises(RuntimeError, match="session") as refused:
+        workshop.paced(run, writer, take=lambda: workshop.resume(run, writer))
+    assert not isinstance(refused.value, pacing.Stop)

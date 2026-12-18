@@ -265,7 +265,7 @@ def test_turn_recovers_a_renewed_login_without_waiting(seat, home, monkeypatch):
         return "banked"
 
     monkeypatch.setattr(seat, "attempt_turn", attempt)
-    assert seat.turn("reader", 0, 1, wait_quota=None) == "banked"
+    assert seat.turn("reader", 0, 1) == "banked"
     assert calls == [0, 1], "the turn goes on at once, with no quota wait"
 
 

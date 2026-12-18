@@ -6,10 +6,12 @@ each turn's event stream is written by hand, as a harness would leave it.
 
 import json
 import subprocess
+import time
 
 import pytest
 
 from quirework.project import Project, project_scope
+from quirework.providers import pacing
 from quirework.sops import review
 
 RUN = "2026-01-01-review-a-fictional-edit"
@@ -246,3 +248,89 @@ def test_a_turn_that_lands_in_another_session_is_banked_and_said(
     else:
         assert out["error"] is None
     assert said.out == ""
+
+
+# --------------------------------------------------------------------------- #
+# pacing and the hand-back
+# --------------------------------------------------------------------------- #
+class Clock:
+    def __init__(self):
+        self.now = time.time()
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+@pytest.fixture
+def pace(tmp_path, monkeypatch):
+    """The command's pacer, and every other one, reading the test's directory."""
+    monkeypatch.setattr(
+        pacing, "default_state_dir", lambda harness: tmp_path / "pacing" / harness
+    )
+    clock = Clock()
+    pacer = pacing.Pacer({}, clock=clock, sleep=clock.sleep, probe=lambda: None)
+    token = pacing.activate(pacer)
+    yield pacer
+    pacing.deactivate(token)
+
+
+def account_at(tmp_path, percent):
+    pacing.save(
+        tmp_path / "pacing" / "codex",
+        "codex",
+        pacing.Reading({"five_hour": (percent, time.time() + 3600)}, time.time()),
+    )
+
+
+def test_a_stopped_turn_is_handed_back_with_its_continue_command(stopped, pace):
+    record, _ = stopped()
+    out = review._after_limit(
+        _bank(record), RUN, "run", "", dict(store=record.parent, jailed=False)
+    )
+    assert out["quota"]["kind"] == "interrupted"
+    assert out["quota"]["until"] == 4_000_000_000
+    assert out["quota"]["resume"] == f"quirework sop review continue {RUN}"
+    shown = review.status(RUN, store=record.parent)["quota"]
+    assert shown["kind"] == "interrupted" and shown["turn"] == "01"
+    assert shown["next"] == f"quirework sop review continue {RUN}"
+    assert "(in " in shown["resets"]
+
+
+def test_waiting_is_asked_for_and_then_the_turn_is_continued(
+    stopped, pace, monkeypatch
+):
+    record, _ = stopped()
+    pace.settings["on_pause"] = "wait"
+    taken = []
+    monkeypatch.setattr(
+        review,
+        "_turn",
+        lambda name, mode, brief, **kw: (
+            taken.append((mode, kw.get("from_turn"))) or {"status": "completed"}
+        ),
+    )
+    out = review._after_limit(
+        _bank(record), RUN, "run", "", dict(store=record.parent, jailed=False)
+    )
+    assert out == {"status": "completed"}
+    assert taken == [("continue", "01")]
+    assert pace.clock() >= 4_000_000_000 + 120
+
+
+def test_a_continuation_past_a_pacing_line_launches_nothing(
+    stopped, pace, tmp_path, capsys
+):
+    record, _ = stopped()
+    _bank(record)
+    account_at(tmp_path, 97)
+    argv = ["continue", RUN, "--store", str(record.parent), "--no-jail"]
+    assert review.main(argv) == pacing.EXIT_QUOTA
+    said = capsys.readouterr().err
+    assert "the reviewer's continue was not started" in said
+    assert "quirework sop review continue" in said
+    assert not (record / "turns" / "02").exists()
+    shown = review.status(RUN, store=record.parent)["quota"]
+    assert shown["kind"] == "paced"

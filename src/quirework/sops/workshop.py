@@ -23,6 +23,7 @@ from quirework.core import usage as usage_records
 from quirework.providers import blind
 from quirework.providers import claude_login
 from quirework.providers import exits
+from quirework.providers import pacing
 from quirework.sops import personas
 from quirework.providers import quota
 from quirework.providers import models as drivers
@@ -795,6 +796,78 @@ def _terminate(proc):
             continue
 
 
+def resume_command(root, writer):
+    return f"quirework sop workshop resume {root} {writer}"
+
+
+def _gate(root, writer, record, state, again):
+    """Refuse a launch the account cannot afford now, keeping why in the state."""
+    config = state["config"]
+    try:
+        pacing.current().gate(
+            config["harness"], config.get("model"), who=f"writer {writer}", resume=again
+        )
+    except pacing.Stop as stop:
+        state["paced"] = stop.record()
+        write_json(record / "state.json", state)
+        raise
+    if state.pop("paced", None) is not None:
+        write_json(record / "state.json", state)
+
+
+def paced(root, writer, *, timeout=None, take=None):
+    """Take a writer's turn, and meet a provider's limit the pacing way.
+
+    A writer the provider stopped is left resumable, as always. Then the
+    command either waits for the reset and resumes it in its own session
+    (``on_pause = "wait"``), or keeps the stop in the writer's state and
+    raises the ``pacing.Stop`` that hands control back.
+    """
+    take = take or (lambda: run_writer(root, writer, timeout=timeout))
+    while True:
+        _, _plan, record, _work, _state = load(root, writer)
+        before = _stream_mark(record)
+        try:
+            return take()
+        except pacing.Stop:
+            raise
+        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
+            where, _plan, record, _work, state = load(root, writer)
+            config = state["config"]
+            # Only a stream this attempt wrote says anything about it: a
+            # refusal before launch, such as a session that is gone, leaves
+            # the earlier stop's stream in place, and that stop is not news.
+            stop = (
+                quota.classify(config["harness"], record)
+                if state.get("status") == "failed" and _stream_mark(record) != before
+                else None
+            )
+            if not stop or stop["scope"] == "auth":
+                raise
+            try:
+                pacing.current().stopped(
+                    config["harness"],
+                    config.get("model"),
+                    stop,
+                    who=f"writer {writer}",
+                    resume=resume_command(where, writer),
+                    record=record,
+                )
+            except pacing.Stop as limit:
+                state["quota"] = limit.record()
+                write_json(record / "state.json", state)
+                raise limit from None
+            take = lambda: resume(root, writer, timeout=timeout)  # noqa: E731
+
+
+def _stream_mark(record):
+    try:
+        found = (record / "events.jsonl").stat()
+    except FileNotFoundError:
+        return None
+    return found.st_ino, found.st_size, found.st_mtime_ns
+
+
 def run_writer(root, writer, *, manual=False, timeout=None, resume=None):
     root, _plan, record, work, state = load(root, writer)
     with lock(record / "operator.lock"), harness_slot(state["config"]["harness"]):
@@ -806,6 +879,9 @@ def run_writer(root, writer, *, manual=False, timeout=None, resume=None):
             )
         if manual and not sys.stdin.isatty():
             raise RuntimeError("manual mode requires a terminal")
+        if not resume:
+            # A resume was paced before its stopped attempt was archived.
+            _gate(root, writer, record, state, None)
         if resume:
             # The session already holds the assignment, the reading and the
             # draft so far. Re-sending START.md would invite a cold restart,
@@ -917,6 +993,11 @@ def run_writer(root, writer, *, manual=False, timeout=None, resume=None):
                 raise
 
 
+# How `run` reports a writer that handed back on a provider's limit or a
+# pacing line, as against one that failed.
+QUOTA_STOPPED = "quota-stopped: "
+
+
 def launch_order(writers):
     """The declared seats in spend order; `quota.spend_order` owns the rule."""
     return quota.spend_order(writers)
@@ -942,8 +1023,15 @@ def run(root, writers=None, jobs=1, timeout=None):
         ]
 
     def task(writer):
+        config = read_json(root / "records" / writer / "state.json")["config"]
         try:
-            return writer, run_writer(root, writer, timeout=timeout)["status"]
+            with pacing.current().slot(config["harness"], config.get("model")):
+                return writer, paced(root, writer, timeout=timeout)["status"]
+        except pacing.Stop as stop:
+            # Nothing failed: the account's limit, or a pacing line, ended
+            # this writer's part of the command, and it is resumed later.
+            pacing.say(pacing.notice(stop.record()))
+            return writer, QUOTA_STOPPED + stop.reason()
         except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as exc:
             return writer, f"error: {exc}"
 
@@ -1061,6 +1149,9 @@ def resume(root, writer, *, timeout=None):
             # Before the stopped attempt is archived, so a refusal leaves the
             # writer exactly as it was.
             blind.require_session(work, harness, resumed)
+        # Paced before anything moves, so a resume the account cannot afford
+        # yet leaves the stopped writer exactly as it was, still resumable.
+        _gate(root, writer, record, state, resume_command(root, writer))
         cause = "login" if stop["scope"] == "auth" else "quota"
         _archive_attempt(record, state, f"{cause} {stop['phase']}: {stop['scope']}")
         state.update(
@@ -1069,6 +1160,7 @@ def resume(root, writer, *, timeout=None):
             quota_stop=stop["phase"],
             quota_scope=stop["scope"],
         )
+        state.pop("quota", None)
         for key in (
             "error",
             "exit_code",
@@ -1189,6 +1281,18 @@ def inspect(root, *, full=False):
             )
             if k in s
         }
+        # Why the writer handed back on a limit: until when, and how it goes on.
+        if stopped := s.get("quota") or s.get("paced"):
+            item["quota"] = {
+                "kind": stopped.get("kind"),
+                "reason": stopped.get("reason"),
+                "resets": pacing.when(stopped.get("until"))
+                if stopped.get("kind") != "budget"
+                else "not by time; a new command starts a new budget",
+                "next": resume_command(root, p.parent.name)
+                if s.get("quota")
+                else f"quirework sop workshop run {root} {p.parent.name}",
+            }
         # Named outright, because the recovery differs from every other
         # failure: this writer is resumed, not retried.
         if s.get("status") == "failed" and not s.get("attempts"):
@@ -1514,7 +1618,7 @@ class Feed:
         if state["status"] == "completed":
             text = f"{writer} finished" + (f" in {took}" if took else "")
         else:
-            stop = state.get("quota_stop")
+            stop = state.get("quota_stop") or state.get("quota")
             text = (
                 f"{writer} "
                 + ("stopped on a provider limit" if stop else "failed")
@@ -1536,6 +1640,7 @@ def main(argv=None):
     p = sub.add_parser("run", help="run the prepared writers")
     p.add_argument("experiment")
     p.add_argument("writers", nargs="*")
+    pacing.add_arguments(p)
     p.add_argument(
         "--jobs",
         type=int,
@@ -1609,6 +1714,7 @@ def main(argv=None):
     p = sub.add_parser("manual", help="run a writer interactively in a terminal")
     p.add_argument("experiment")
     p.add_argument("writer")
+    pacing.add_arguments(p)
     p = sub.add_parser(
         "resume",
         help="continue a writer a provider quota stopped",
@@ -1620,6 +1726,7 @@ def main(argv=None):
     p.add_argument("experiment")
     p.add_argument("writer")
     p.add_argument("--timeout", type=float, default=None)
+    pacing.add_arguments(p)
     p = sub.add_parser(
         "watch",
         help="follow the writers as they work, without their words",
@@ -1641,7 +1748,10 @@ def main(argv=None):
     p.add_argument("writer")
     p.add_argument("new_id")
     args = parser.parse_args(argv)
+    token = None
     try:
+        if args.action in ("run", "resume", "manual"):
+            token = pacing.activate(pacing.Pacer(pacing.configured(args)))
         if args.action == "prepare":
             p = prepare(args.plan, args.destination)
             result = {
@@ -1655,7 +1765,11 @@ def main(argv=None):
             with feed.narrating(Feed(args.experiment, history="none", show=NARRATION)):
                 result = run(args.experiment, args.writers, args.jobs, args.timeout)
             print(json.dumps(result, indent=2))
-            return int(any(v != "completed" for v in result.values()))
+            stopped = [v for v in result.values() if v.startswith(QUOTA_STOPPED)]
+            failed = [
+                v for v in result.values() if v != "completed" and v not in stopped
+            ]
+            return pacing.exit_status(stopped, failed)
         elif args.action == "watch":
             following = Feed(
                 args.experiment,
@@ -1695,14 +1809,26 @@ def main(argv=None):
             result = run_writer(args.experiment, args.writer, manual=True)
         elif args.action == "resume":
             with feed.narrating(Feed(args.experiment, history="none", show=NARRATION)):
-                result = resume(args.experiment, args.writer, timeout=args.timeout)
+                result = paced(
+                    args.experiment,
+                    args.writer,
+                    take=lambda: resume(
+                        args.experiment, args.writer, timeout=args.timeout
+                    ),
+                    timeout=args.timeout,
+                )
         else:
             result = retry(args.experiment, args.writer, args.new_id)
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
+    except pacing.Stop as stop:
+        pacing.say(pacing.notice(stop.record()))
+        return pacing.EXIT_QUOTA
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
         print(f"workshop: {exc}", file=sys.stderr)
         return 1
+    finally:
+        pacing.deactivate(token)
 
 
 if __name__ == "__main__":

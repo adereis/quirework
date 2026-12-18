@@ -378,7 +378,9 @@ a search there is a warning on a draft that is kept.
 The companion can run the writers through different harnesses and
 models. It can also include a manually operated seat. Quota stops
 preserve partial work and resume the same session when the provider
-makes that possible.
+makes that possible. `run` hands a stopped writer back with status 75
+and the `resume` command that continues it, and `inspect` shows the stop
+and its reset until it does.
 
 Seal the drafts before comparing them.
 `quirework sop workshop anonymize` shuffles completed drafts under
@@ -460,7 +462,11 @@ many of the rounds its phase lets it speak in it has answered. A seat
 resting through a drafting phase is therefore not reported as behind.
 The last line names the command to run next: `rounds` while the budget
 lasts, `continue` and then `round` or `promote` for a round held on a
-provider quota, and `board` once the room is done. An assistant driving
+provider quota, and `board` once the room is done. A seat a pacing line
+kept from launching is held back like a seat behind a stopped one, and
+its `paced` line says why and when the line lifts; running the round
+again takes its turn. `round`, `rounds` and `continue` exit with status
+75 when a limit holds the round and nothing failed. An assistant driving
 the room reports that line rather than deriving its own, and does not
 run it unasked, because `rounds` and `continue` spend the user's
 provider quota. `status --help` reads a worked example line by line.
@@ -842,9 +848,12 @@ table waits for, each seat's served model, turns and context, anything
 refused or failed, and the novelty and closing signals a room uses to
 notice it has run dry. The seats never see those signals. `board` prints
 the board as the seats read it. A held provider stop is taken again with
-`continue`, under the same rules as a room's. `watch TABLE` follows the
-table, its board and its mail as they happen. The room's `follow` and
-`usage` do not read a roundtable yet.
+`continue`, under the same rules as a room's, and `status` names its
+reset. A turn a pacing line kept from starting is not held: `status`
+names the line and when it lifts, and the same `run` takes the turn.
+`turn`, `run` and `continue` exit with status 75 when a limit stops the
+table. `watch TABLE` follows the table, its board and its mail as they
+happen. The room's `follow` and `usage` do not read a roundtable yet.
 
 ## Blind reader panels
 
@@ -1176,9 +1185,11 @@ anything else. A reviewer that never wrote its report file is flagged
 the same way, and what is banked is its final message. A reviewer whose
 tools all failed ends like this, having read nothing either, while every
 other check passes. For a quota stop the next step is the `continue`
-command, and for a failure it is the evidence to read before anything is
-launched again. The operator does not have to reconstruct any of this
-from the record.
+command, with the reset in local time, and for a failure it is the
+evidence to read before anything is launched again. A quota stop exits
+with status 75, and `status` shows it under `quota` until a later turn
+takes it up, as it shows a turn that pacing kept from starting. The
+operator does not have to reconstruct any of this from the record.
 
 A reviewer can put a sentence in quotation marks that no file holds,
 inside a finding whose substance is sound, and an operator who trusts
@@ -1245,9 +1256,16 @@ allowed only after a provable terminal rejection without an answer.
 Earlier answers and rejected attempts remain immutable.
 
 A turn that stops is never discarded. A provider quota limit the runner
-recognises is recovered by `start` itself: rewound and resubmitted when
-the provider declined before the model ran, continued in its own session
-when the limit arrived partway.
+recognises is recovered by `start` itself: rewound for resubmission when
+the provider declined before the model ran, set to continue in its own
+session when the limit arrived partway. Then `start` hands back rather
+than wait: the seat's line is `quota-stopped:`, the notice on stderr
+names the reset and the command that continues the seat, `inspect` shows
+the stop under the seat's `quota`, and the command exits with status 75.
+The same `start` continues the seat once the window allows. It waits for
+the reset by itself only under `on_pause = "wait"`
+([Pacing](configuration.md#pacing)), which is also what decides whether
+a pacing line stops a seat before it launches.
 
 A Claude seat stopped by its login is the other stop `start` recovers.
 The seat is lent a copy of the host's access token and nothing that
