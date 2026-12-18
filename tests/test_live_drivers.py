@@ -35,7 +35,7 @@ import zlib
 import pytest
 
 import live_drivers
-from quirework.providers import blind, harness as drivers
+from quirework.providers import blind, harness as drivers, pacing
 from quirework.runs import feed
 from quirework.runs.storage import tree_digest
 from quirework.testing import real_environment
@@ -81,6 +81,8 @@ not exist; that is expected. Finally, reply with one short sentence saying you \
 are done.
 """
 UNBANKED = "the turn banked no answer"
+
+
 # What the receipt must say of a seat that did as it was told.
 PROVEN = {
     "referenced_files_read": "2/2",
@@ -266,6 +268,18 @@ def test_a_driver_s_record_still_proves_what_its_seat_did(harness, tmp_path):
             # only when no answer was banked to judge.
             start = ("sop", "runs", "start", record, "--timeout", TIMEOUT)
             code = quirework(*start, **run)
+            if code == pacing.EXIT_QUOTA:
+                # The account, not the driver: a limit or a pacing line kept
+                # the turn from running, so there is nothing to judge, and
+                # no result is kept for this version either way. A skip is
+                # not an Exception, so the handler below lets it through.
+                notice = ("quota:", "resets:", "continue:")
+                said = "\n".join(
+                    line
+                    for line in log.read_text().splitlines()
+                    if line.lstrip().startswith(notice)
+                )
+                pytest.skip(f"{harness}: the account's limit stopped the run\n{said}")
             found = judged(record, book)
             problems += found
             if code and found == [UNBANKED]:

@@ -185,8 +185,10 @@ checks that the receipt proves the reading and that the run's feed names
 every file the seat touched. A harness release can break that without
 breaking any unit test, because the unit tests' fixtures are written
 from the records of the release before. agy 1.4.3 did so by renaming its
-file tools. A turn stops at ten minutes, and a quota limit or a pacing
-line stops the test rather than being waited out.
+file tools. A turn stops at ten minutes. A quota limit or a pacing line
+is never waited out: it skips that harness's test, with the reset and
+the notice in the skip's reason, and keeps no result for its version,
+since the driver went untested rather than failed.
 
 Each result is kept per machine, for the exact version it ran on, in the
 clone's git directory, so every worktree shares it and no commit carries
