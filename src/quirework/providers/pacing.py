@@ -857,13 +857,15 @@ class Pacer:
                 raise stop
             self._wait(found.until, f"{who or 'the next seat'}: {stop.reason()}")
 
-    def stopped(self, harness, model, detail, *, who="", resume=None, record=None):
+    def stopped(
+        self, harness, model, detail, *, who="", resume=None, record=None, rollout=None
+    ):
         """A provider refused or interrupted a turn: wait it out, or stop.
 
         Returns True once the wait is over and the caller should take the
         turn again. Raises the ``Stop`` that hands control back otherwise.
         """
-        self.observe(harness, model, record=record, stop=detail)
+        self.observe(harness, model, record=record, rollout=rollout, stop=detail)
         until = _epoch((detail or {}).get("resets_at"))
         kind = (
             "interrupted" if (detail or {}).get("phase") == "interrupted" else "refused"

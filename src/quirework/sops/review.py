@@ -1268,6 +1268,21 @@ def _gate(config, who, record=None):
         raise
 
 
+def _rollout(harness, private, session_id):
+    """The rollout a Codex turn wrote, which carries its account's windows.
+
+    A jailed reviewer's Codex home is its private one; an unjailed reviewer
+    writes to the operator's own, wherever ``CODEX_HOME`` puts it.
+    """
+    if harness != "codex" or not session_id:
+        return None
+    if private is None:
+        from quirework.provenance.ingestion.codex import codex_home
+
+        private = codex_home()
+    return pacing.codex_rollout(private, session_id)
+
+
 def _after_limit(result, name, mode, brief_text, again):
     """A quota-stopped or refused turn: wait it out and take it, or hand back.
 
@@ -1293,6 +1308,11 @@ def _after_limit(result, name, mode, brief_text, again):
         resets_at=entry.get("quota_resets_at"),
         detail=result.get("error") or "",
     )
+    private = (
+        blind.state_root(record) / config["harness"]
+        if again.get("jailed", True)
+        else None
+    )
     try:
         pacing.current().stopped(
             config["harness"],
@@ -1301,6 +1321,7 @@ def _after_limit(result, name, mode, brief_text, again):
             who=f"the reviewer's turn {result['turn']}",
             resume=resume,
             record=record / "turns" / result["turn"],
+            rollout=_rollout(config["harness"], private, result.get("session_id")),
         )
     except pacing.Stop as stop:
         return {**result, "quota": stop.record()}
@@ -1934,6 +1955,18 @@ def _collect(
     state["delta"] = delta
     state["jailed"] = jailed
     write_json(record / "run.json", state)
+    if status not in ("quota-stopped", "quota-refused"):
+        # What the turn spent, so the next gate reads the account as it now
+        # stands. A Claude stream and a Codex rollout report both windows on
+        # every turn and nothing else does; agy is probed live, and observing
+        # it only drops the probe this turn made stale. A quota stop is
+        # observed by `_after_limit`, together with the stop itself.
+        pacing.current().observe(
+            harness,
+            config.get("model"),
+            record=turn_dir if harness == "claude" else None,
+            rollout=_rollout(harness, private, receipt["session_id"]),
+        )
     if state.get("persona"):
         write_json(
             run_dir_for(name) / "_assignment.json",

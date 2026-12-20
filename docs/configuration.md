@@ -1627,6 +1627,12 @@ provider's refusal is a reading too: the window it names stays full
 until the reset it states. Antigravity states that reset as a span
 ("Resets in 2h10m"), which is read from the moment of the stop.
 
+The shared runner, a room, a chapter experiment and a review each keep
+the reading of every turn they bank. That is the only way pacing learns
+what a Claude or a Codex turn spent, since neither account can be asked
+between turns. So a second review started after a first one sees the
+first one's spend before it launches.
+
 The latest reading for each account is kept in the account's state
 directory (`providers.<harness>.state`, under
 `~/.local/state/quirework/accounts` by default), so a command started

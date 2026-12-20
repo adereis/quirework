@@ -334,3 +334,115 @@ def test_a_continuation_past_a_pacing_line_launches_nothing(
     assert not (record / "turns" / "02").exists()
     shown = review.status(RUN, store=record.parent)["quota"]
     assert shown["kind"] == "paced"
+
+
+# --------------------------------------------------------------------------- #
+# what a finished turn tells the next gate
+# --------------------------------------------------------------------------- #
+def _rollout_at(home, session, percent):
+    """A Codex rollout, as a reviewer's home keeps it, at ``percent`` of the week."""
+    day = home / "sessions" / "2026" / "01" / "01"
+    day.mkdir(parents=True, exist_ok=True)
+    row = {
+        "type": "event_msg",
+        "payload": {
+            "type": "token_count",
+            "rate_limits": {
+                "limit_id": "codex",
+                "primary": {
+                    "used_percent": 10.0,
+                    "window_minutes": 300,
+                    "resets_at": time.time() + 3600,
+                },
+                "secondary": {
+                    "used_percent": percent,
+                    "window_minutes": 10080,
+                    "resets_at": time.time() + 90 * 3600,
+                },
+            },
+        },
+    }
+    (day / f"rollout-2026-01-01T00-00-00-{session}.jsonl").write_text(
+        json.dumps(row) + "\n"
+    )
+
+
+def test_a_finished_codex_turn_is_what_the_next_gate_reads(
+    stopped, pace, tmp_path, monkeypatch
+):
+    """Pacing has no live probe for Codex: it knows the account only from
+    what finished turns reported. A driver that banked a turn without telling
+    the pacer let a second review start past the weekly line."""
+    record, turn = stopped()
+    (turn / "events.jsonl").write_text(
+        _events(
+            {"type": "thread.started", "thread_id": "th-9"},
+            {
+                "type": "item.completed",
+                "item": {"type": "agent_message", "text": "Done."},
+            },
+            {"type": "turn.completed", "usage": {}},
+        )
+    )
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex-home"))
+    _rollout_at(tmp_path / "codex-home", "th-9", 97.0)
+    assert _bank(record)["status"] == "completed"
+    with pytest.raises(pacing.Stop) as held:
+        pace.gate("codex", CODEX["model"])
+    assert held.value.kind == "paced"
+
+
+def test_a_stopped_codex_turn_hands_its_rollout_to_the_pacer(
+    stopped, pace, tmp_path, monkeypatch
+):
+    """The stop says why the turn ended; the rollout says where the account
+    stands, and only the two together are the reading the next gate needs."""
+    record, _ = stopped()
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex-home"))
+    _rollout_at(tmp_path / "codex-home", "th-7", 96.0)
+    review._after_limit(
+        _bank(record), RUN, "run", "", dict(store=record.parent, jailed=False)
+    )
+    saved = pacing.load(tmp_path / "pacing" / "codex", "codex")
+    assert saved.windows["seven_day"][0] == 96.0
+
+
+def test_a_finished_claude_turn_is_what_the_next_gate_reads(stopped, pace, monkeypatch):
+    record, turn = stopped()
+    claude = {**CODEX, "harness": "claude"}
+    state = review.read_json(record / "run.json")
+    review.write_json(record / "run.json", {**state, "config": claude})
+    (turn / "events.jsonl").write_text(
+        _events(
+            {
+                "type": "rate_limit_event",
+                "rate_limit_info": {
+                    "status": "allowed",
+                    "unifiedWindows": {
+                        "five_hour": {
+                            "utilization": 0.97,
+                            "resetsAt": time.time() + 3600,
+                        }
+                    },
+                },
+            }
+        )
+    )
+    monkeypatch.setattr(
+        review,
+        "_answer",
+        lambda *a, **k: {
+            "session_id": "cl-1",
+            "model": "demo-model",
+            "effort": "high",
+            "answer": "Done.",
+            "usage": None,
+            "native_transcripts": [],
+            "sandbox": None,
+        },
+    )
+    monkeypatch.setattr(review.quota, "classify", lambda *a: None)
+    monkeypatch.setattr(review.quota, "auth_stop", lambda *a: None)
+    assert _bank(record)["status"] == "completed"
+    with pytest.raises(pacing.Stop):
+        pace.gate("claude", "demo-model")
