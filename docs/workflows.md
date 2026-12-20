@@ -1297,6 +1297,20 @@ keeps the reason and a warning that the answer spans two submissions. A
 record frozen before this command existed answers it with an
 unknown-choice error; its remaining recovery is a distinct new run.
 
+A harness that updates itself between turns does not stop a seat. The
+seat goes on under the installed release, because each launch proves
+that release blind with its canary (below), and the receipt holds its
+answer to the same checks as any other. The plan's `runner_version` is
+the release preparation found installed, and each turn's receipt names
+the release that served it in a `runner_version` of its own. The first
+turn a different release serves carries a warning naming the release it
+replaced, the new one and the turn, with the same facts under
+`harness_changed`. A seat whose answers span two releases therefore
+completes with warnings and says where the change fell. A record frozen
+before this refuses a changed harness, as its own executor did, until
+the recorded release is installed again; otherwise its remaining
+recovery is a distinct new run.
+
 A long reply at high effort can reach the model's output ceiling. Claude
 Code then stops the response, writes a message of its own asking the
 model to resume, and the model finishes in a further response. The

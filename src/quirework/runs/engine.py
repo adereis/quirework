@@ -942,6 +942,36 @@ class Run:
             values += [x["sha256"] for x in turn["materials"] if x["kind"] == "image"]
         return values
 
+    def harness_change(self, seat, index, served):
+        """Where the release serving turn ``index`` differs from the last one.
+
+        A harness such as agy updates itself, so the release preparation
+        recorded, the plan's ``runner_version``, need not be the one a later
+        turn runs on. The seat goes on regardless: a new release makes no
+        answer unreliable, and its canary proved it blind before it launched.
+        But the change is part of how the seat's answers read, so the turn a
+        release first serves names it beside the release it replaced, which
+        is the one the seat's previous banked turn ran on, or the plan's when
+        no banked turn names one. Later turns on the same release carry only
+        their own ``runner_version``.
+        """
+        spec = self.seats[seat]
+        recorded, recorded_turn = spec.get("runner_version"), None
+        done = self.state(seat)["done"]
+        for turn in spec["turns"][:index]:
+            version = done.get(turn["id"], {}).get("receipt", {}).get("runner_version")
+            if version:
+                recorded, recorded_turn = version, turn["id"]
+        if not recorded or recorded == served:
+            return None
+        return dict(
+            harness=spec["config"]["harness"],
+            recorded=recorded,
+            recorded_turn=recorded_turn,
+            installed=served,
+            from_turn=spec["turns"][index]["id"],
+        )
+
     def collect_turn(self, seat, index):
         spec = self.seats[seat]
         turn = spec["turns"][index]
@@ -1189,6 +1219,12 @@ class Run:
         shutil.copyfile(receipt["rollout"], record / "native.jsonl")
         receipt["native_sha256"] = digest(record / "native.jsonl")
         receipt["outputs"] = output_transitions
+        if pending.get("runner_version"):
+            receipt["runner_version"] = pending["runner_version"]
+            change = self.harness_change(seat, index, pending["runner_version"])
+            if change:
+                receipt["harness_changed"] = change
+                receipt.setdefault("warnings", []).append(change_warning(change))
         if (state.get("continuation") or {}).get("turn") == turn["id"]:
             # Banked, so the turn is no longer mid-continuation. The receipt
             # keeps the fact that it took one: an answer assembled across two
@@ -1607,6 +1643,10 @@ class Run:
                 mode=mode,
                 parent_id=sid,
                 model_pinned=config.get("model_pinned"),
+                # The release this submission runs on: the one its canary
+                # proved, which a self-updating harness can make differ from
+                # the release preparation recorded (`harness_change`).
+                runner_version=proven["version"],
                 phase="launch-intent",
                 request_sha256=request_sha,
                 created_at=time.time(),
@@ -1729,12 +1769,10 @@ class Run:
             spec = self.seats[name]
             if spec["mode"] == "external":
                 return "awaiting-external"
-            if (
-                spec.get("runner_version")
-                and blind.runner_version(spec["config"]["harness"])
-                != spec["runner_version"]
-            ):
-                raise RuntimeError("installed harness changed since preparation")
+            # A harness that updated itself since preparation is no reason
+            # to stop: each launch proves the installed release blind with
+            # its canary, and the turn's receipt names the release that
+            # served it and warns where it changed (`harness_change`).
             if spec.get("parent"):
                 self.check_parent_ready(name)
                 self.require_parent(name)
@@ -2077,6 +2115,27 @@ class Run:
                     )
                 files[target] = src
         return files
+
+
+def change_warning(change):
+    """The warning on the turn a new harness release first served.
+
+    It names the release that turn replaced and where that was recorded: by
+    the plan, when no earlier banked turn names a release, or by an earlier
+    turn, whose answer then came from another release than this one.
+    """
+    name, installed, turn = change["harness"], change["installed"], change["from_turn"]
+    if change["recorded_turn"] is None:
+        return (
+            f"Harness changed since preparation: {name} {installed} served "
+            f"this seat from turn {turn!r} on, where its plan recorded "
+            f"{name} {change['recorded']}."
+        )
+    return (
+        f"Harness changed during this seat: {name} {installed} served it from "
+        f"turn {turn!r} on, after {name} {change['recorded']} served turn "
+        f"{change['recorded_turn']!r}, so its answers came from two releases."
+    )
 
 
 def pinned_config(config, served):

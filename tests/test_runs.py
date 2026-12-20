@@ -964,6 +964,134 @@ def test_images_opened_under_no_tools_keep_the_answer_with_a_warning(
     assert answer.read_text() == "A plain finding.\n"
 
 
+def prepared_on(setup, monkeypatch, release):
+    """The fixture's record, prepared while its harness reported ``release``."""
+    root, path, _ = setup
+    monkeypatch.setattr(
+        engine.workshop_drivers,
+        "resolve",
+        lambda harness, model, effort, resolved_model=None, declared=None: dict(
+            harness=harness, model=model, effort=effort
+        ),
+    )
+    monkeypatch.setattr(engine, "canary_model", lambda *a: None)
+    monkeypatch.setattr(engine.blind, "runner_version", lambda name: release)
+    engine.prepare(path, root / "record")
+    return engine.Run(root / "record")
+
+
+def bank_on(run, monkeypatch, index, release):
+    """Bank the reader's turn ``index`` as if ``release`` had launched it."""
+    turn = run.seats["reader"]["turns"][index]["id"]
+    state = run.state("reader")
+    state["pending"] = dict(
+        turn=turn,
+        mode="resume" if index else "start",
+        parent_id="sid",
+        exit_code=0,
+        runner_version=release,
+    )
+    run.save("reader", state)
+    record = run.record("reader", turn)
+    record.mkdir(parents=True)
+    native = record / "source.jsonl"
+    native.write_text("{}\n")
+    monkeypatch.setattr(
+        harness,
+        "receipt",
+        lambda *a: dict(
+            session_id="sid",
+            model="fixture-model",
+            rollout=str(native),
+            answer=f"An answer to {turn}.",
+            forked_from=None,
+        ),
+    )
+    monkeypatch.setattr(harness, "history_image_hashes", lambda *a: [])
+    return run.collect_turn("reader", index)
+
+
+def test_a_seat_goes_on_after_its_harness_updated_itself(setup, monkeypatch):
+    """A harness that updated itself since preparation used to stop the
+    seat for good. Harnesses update all the time, and each launch proves
+    the installed release blind, so the seat goes on."""
+    run = prepared_on(setup, monkeypatch, "1.2.3")
+    assert run.seats["reader"]["runner_version"] == "1.2.3"
+    monkeypatch.setattr(engine.blind, "runner_version", lambda name: "1.2.4")
+    turns = []
+    monkeypatch.setattr(
+        run, "turn", lambda seat, index, timeout, pacer=None: turns.append(index)
+    )
+    assert run.run_seat("reader") == "completed"
+    assert turns == [0, 1]
+
+
+def test_a_launch_records_the_release_its_canary_proved(
+    setup, monkeypatch, canaries_pass
+):
+    run = prepared(setup)
+    monkeypatch.setattr(harness, "command", lambda *a: (["fixture"], b"", "prompt"))
+    monkeypatch.setattr(
+        harness, "launch_context", lambda *a: ([], {}, run.private("reader"))
+    )
+
+    def fail_spawn(*a, **kw):
+        raise OSError("synthetic pre-spawn failure")
+
+    monkeypatch.setattr(engine.subprocess, "Popen", fail_spawn)
+    with pytest.raises(OSError, match="pre-spawn"):
+        run.turn("reader", 0, 1)
+    assert run.state("reader")["pending"]["runner_version"] == "0.0.0-test"
+
+
+def test_a_release_changed_mid_seat_is_named_on_the_turn_it_first_served(
+    setup, monkeypatch
+):
+    """The answers on either side of the change came from two releases, so
+    the turn the new one first served says which, and from where."""
+    run = prepared_on(setup, monkeypatch, "1.2.3")
+    first = bank_on(run, monkeypatch, 0, "1.2.3")
+    assert first["runner_version"] == "1.2.3"
+    assert "harness_changed" not in first and not first.get("warnings")
+
+    later = bank_on(run, monkeypatch, 1, "1.2.4")
+    assert later["runner_version"] == "1.2.4"
+    assert later["harness_changed"] == dict(
+        harness="codex",
+        recorded="1.2.3",
+        recorded_turn="first",
+        installed="1.2.4",
+        from_turn="later",
+    )
+    warning = (
+        "Harness changed during this seat: codex 1.2.4 served it from turn "
+        "'later' on, after codex 1.2.3 served turn 'first', so its answers "
+        "came from two releases."
+    )
+    assert later["warnings"] == [warning]
+    assert run.run_seat("reader") == "completed-with-warnings"
+    assert run.inspect()["seats"]["reader"]["warnings"] == [warning]
+    saved = json.loads((run.record("reader", "later") / "receipt.json").read_text())
+    assert saved["harness_changed"]["installed"] == "1.2.4"
+
+
+def test_a_release_changed_before_the_first_turn_is_named_once(setup, monkeypatch):
+    """Measured against the plan, then against the turn before: the plan's
+    release is named on the first turn, and later turns on the same release
+    carry only their own."""
+    run = prepared_on(setup, monkeypatch, "1.2.3")
+    first = bank_on(run, monkeypatch, 0, "1.2.4")
+    assert first["harness_changed"]["recorded_turn"] is None
+    assert first["warnings"] == [
+        "Harness changed since preparation: codex 1.2.4 served this seat from "
+        "turn 'first' on, where its plan recorded codex 1.2.3."
+    ]
+    later = bank_on(run, monkeypatch, 1, "1.2.4")
+    assert later["runner_version"] == "1.2.4"
+    assert "harness_changed" not in later and not later.get("warnings")
+    assert len(run.warnings("reader")) == 1
+
+
 def test_a_run_seat_has_the_web_unless_its_plan_closes_it():
     assert engine.policy({})["web"] is True
     assert engine.policy({"web": False})["web"] is False
