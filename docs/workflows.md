@@ -1190,10 +1190,10 @@ using one carries: `Review-Record:` naming the review's record, and an
 its receipt recorded. A reviewer is a model, and `Reviewed-by:` is a
 person's statement, so the record has a trailer of its own. Earlier
 releases asked for `Reviewed-by: <model> (<record>)`, and
-`sop review audit` still reads that key in older history. A turn can
-complete without finishing: the harness completing means the process
-ended with an answer, not that the answer covers the delta. When the
-reviewer's own report ends at a `STATUS:` other than `complete`, the
+`sop review audit --by trailers` still reads that key in older history.
+A turn can complete without finishing: the harness completing means the
+process ended with an answer, not that the answer covers the delta. When
+the reviewer's own report ends at a `STATUS:` other than `complete`, the
 checks say the review is not finished and the next step says so before
 anything else. A reviewer that never wrote its report file is flagged
 the same way, and what is banked is its final message. A reviewer whose
@@ -1204,6 +1204,26 @@ evidence to read before anything is launched again. A quota stop exits
 with status 75, and `status` shows it under `quota` until a later turn
 takes it up, as it shows a turn that pacing kept from starting. The
 operator does not have to reconstruct any of this from the record.
+
+`sop review audit` lists the commits touching reviewable paths that no
+review covers. It reads the review records. A commit is covered when a
+turn's recorded range holds it, or holds the commit it was cherry-picked
+from, since a branch rebuilt after its review keeps the reviewed id in
+its `-x` line. The turn must have completed, its report must say it
+finished, and it must not have compacted. A turn that fails one of those
+is listed under `not_counted` with the reason, and its commits stay
+uncovered. A record written before the report status and the compaction
+flag were kept counts, with the fields it cannot show named as
+`unchecked`. A range a paths file filtered covers only the commits it
+kept. Each covered commit names its reviews with the models they were
+served, so a caller can compare them with whoever made the edit;
+Quirework does not decide which models are kin. With no range, the audit
+reads what is about to be pushed, the commits after the branch's
+upstream. `--by trailers` is the older reading: the commits since the
+last one carrying a review trailer that carry none themselves. It counts
+from that one commit, so a single trailer after a partial review clears
+everything before it. The audit is advisory either way: whether an edit
+needed a reviewer is a judgment about the edit.
 
 A reviewer can put a sentence in quotation marks that no file holds,
 inside a finding whose substance is sound, and an operator who trusts

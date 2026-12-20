@@ -2121,6 +2121,8 @@ def _collect(
                             "effort",
                             "status",
                             "report",
+                            "report_status",
+                            "compaction_observed",
                             "find_only",
                             "workspace",
                             "prompt_sha256",
@@ -2514,14 +2516,116 @@ def last_reviewed():
     return None
 
 
-def audit(since=None):
-    """Reviewable commits since a ref that carry no review trailer
-    (`Review-Record:`, or `Reviewed-by:` in older history).
+def _touched(rev):
+    return [
+        f
+        for f in git("show", "--name-only", "--format=", rev).split()
+        if _options().REVIEWABLE(f)
+    ]
+
+
+def _row(rev, touched):
+    return {
+        "commit": rev[:8],
+        "subject": git("log", "-1", "--format=%s", rev).strip(),
+        "files": len(touched),
+    }
+
+
+CHERRY_PICKED = re.compile(r"\(cherry picked from commit ([0-9a-f]{7,40})\)")
+
+
+def _review_turns():
+    """Every turn the review records list, with what it covered and whether
+    it counts.
+
+    A turn counts when it completed, its report says it finished and it did
+    not compact. A record written before those two fields were kept says
+    neither, so its turn counts with the fields named as unchecked rather
+    than being silently trusted or silently dropped. Only a range turn
+    covers commits: a working-tree review read changes that had no commit
+    yet. A range filtered by paths covers only the commits it kept.
+    """
+    if current_project().get("runs.reviews") is None:
+        _fail(
+            "reading coverage from the review records needs runs.reviews in "
+            "quirework.toml; pass --by trailers for the older reading"
+        )
+    rounds = _settings().ROUNDS
+    turns = []
+    for path in sorted(rounds.glob("*-review-*/_assignment.json")):
+        try:
+            record = read_json(path)
+        except (OSError, ValueError):
+            continue
+        for t in record.get("turns", []):
+            delta = t.get("delta") or {}
+            if delta.get("kind") != "range":
+                continue
+            why = []
+            unchecked = []
+            if t.get("status") != "completed":
+                why.append(f"status {t.get('status')}")
+            if "report_status" not in t:
+                unchecked.append("report_status")
+            elif _unfinished(t.get("report_status")):
+                why.append(f"report says {t.get('report_status') or 'nothing'}")
+            if "compaction_observed" not in t:
+                unchecked.append("compaction_observed")
+            elif t.get("compaction_observed"):
+                why.append("compacted")
+            turns.append(
+                {
+                    "run": path.parent.name,
+                    "turn": t.get("turn"),
+                    "model": t.get("model"),
+                    "selected_model": t.get("selected_model"),
+                    "commits": {c.split(" ", 1)[0] for c in delta.get("commits", [])},
+                    "why": why,
+                    "unchecked": unchecked,
+                }
+            )
+    return turns
+
+
+def _covering(rev, turns):
+    """The turns whose recorded commits hold ``rev``, or the commit it was
+    cherry-picked from, since a branch rebuilt after its review keeps the
+    reviewed id in its `-x` line."""
+    ids = {rev}
+    body = git("log", "-1", "--format=%B", rev)
+    ids |= set(CHERRY_PICKED.findall(body))
+
+    def holds(turn):
+        return any(
+            c.startswith(i) or i.startswith(c) for c in turn["commits"] for i in ids
+        )
+
+    return [t for t in turns if holds(t)]
+
+
+def audit(since=None, by="records"):
+    """Reviewable commits in a range that no review covers.
+
+    ``by="records"`` reads the review records: a commit is covered when a
+    counted turn's recorded range holds it (`_review_turns`). With no range
+    it reads what is about to be pushed, the commits after the branch's
+    upstream. ``by="trailers"`` is the older reading: commits since the last
+    one carrying a review trailer (`Review-Record:`, or `Reviewed-by:` in
+    older history) that carry none themselves. It counts from that one
+    commit, so a single trailer after a partial review clears everything
+    before it, which is why records are the default.
 
     An advisory, and it stays one. Whether a given edit needed a foreign
     reviewer is a judgment about the edit, and a script that answered it would
-    be certifying the thing the procedure exists to make someone look at.
+    be certifying the thing the procedure exists to make someone look at. The
+    covering turns' models are reported so a caller can compare them with
+    whoever made the edit; nothing here knows which models are kin.
     """
+    if by not in ("records", "trailers"):
+        _fail("audit reads by records or by trailers")
+    if by == "records":
+        return _audit_records(since)
     if since is None:
         since = last_reviewed()
         if since is None:
@@ -2536,20 +2640,75 @@ def audit(since=None):
     revs = git("log", "--format=%H", since).split()
     unreviewed = []
     for rev in revs:
-        touched = [
-            f
-            for f in git("show", "--name-only", "--format=", rev).split()
-            if _options().REVIEWABLE(f)
-        ]
+        touched = _touched(rev)
         if touched and not _reviewed(rev):
-            unreviewed.append(
+            unreviewed.append(_row(rev, touched))
+    return {
+        "by": "trailers",
+        "range": since,
+        "commits": len(revs),
+        "unreviewed": unreviewed,
+    }
+
+
+def _audit_records(since):
+    if since is None:
+        upstream = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(current_project().root),
+                "rev-parse",
+                "--abbrev-ref",
+                "--symbolic-full-name",
+                "@{upstream}",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.strip()
+        if not upstream:
+            _fail(
+                "the branch has no upstream to read what is about to be pushed "
+                "from; pass --since REF"
+            )
+        since = f"{upstream}..HEAD"
+    elif ".." not in since:
+        since = f"{since}..HEAD"
+    revs = git("log", "--format=%H", since).split()
+    turns = _review_turns()
+    counted = [t for t in turns if not t["why"]]
+    covered, uncovered, not_counted = [], [], []
+    for rev in revs:
+        touched = _touched(rev)
+        if not touched:
+            continue
+        hits = _covering(rev, counted)
+        if hits:
+            covered.append(
                 {
-                    "commit": rev[:8],
-                    "subject": git("log", "-1", "--format=%s", rev).strip(),
-                    "files": len(touched),
+                    **_row(rev, touched),
+                    "records": [
+                        {k: h[k] for k in ("run", "turn", "model", "selected_model")}
+                        | ({"unchecked": h["unchecked"]} if h["unchecked"] else {})
+                        for h in hits
+                    ],
                 }
             )
-    return {"range": since, "commits": len(revs), "unreviewed": unreviewed}
+            continue
+        uncovered.append(_row(rev, touched))
+        for h in _covering(rev, [t for t in turns if t["why"]]):
+            entry = {"run": h["run"], "turn": h["turn"], "why": h["why"]}
+            if entry not in not_counted:
+                not_counted.append(entry)
+    return {
+        "by": "records",
+        "range": since,
+        "commits": len(revs),
+        "uncovered": uncovered,
+        "covered": covered,
+        "not_counted": not_counted,
+    }
 
 
 def _live_rows(path):
@@ -2976,11 +3135,16 @@ Cross-model editorial review of a delta. Procedure: docs/workflows.md.
       its paragraph cites, and list those not found: leads to read before
       weighing a finding, never verdicts. --at reads the cited files at a
       revision, such as the one reviewed, instead of the working tree.
-  quirework sop review audit [--since REF]
-      Commits touching the configured reviewable paths since the last commit
-      carrying a Review-Record: trailer (or Reviewed-by:, in older history)
-      that carry none themselves. Advisory:
-      whether an edit needed a foreign reviewer is a judgment, not a gate.
+  quirework sop review audit [--since REF] [--by records|trailers]
+      Commits touching the configured reviewable paths that no review covers.
+      By records (the default), a commit is covered when a completed,
+      finished, uncompacted review turn's recorded range holds it, and the
+      default range is what is about to be pushed (the upstream..HEAD); each
+      covered commit names its reviews and their models. By trailers, the
+      older reading: commits since the last one carrying a Review-Record:
+      trailer (or Reviewed-by:, in older history) that carry none
+      themselves. Advisory: whether an edit needed a foreign reviewer is a
+      judgment, not a gate.
   quirework sop review prompt SCOPE --range A..B --brief FILE --model M
       Print the composed prompt and argv, launch nothing.
 
@@ -3184,11 +3348,18 @@ def main(argv=None):
         help="read the cited files at this revision, such as the one reviewed",
     )
     p.add_argument("--store", default=None)
-    p = sub.add_parser("audit", help="reviewable commits that carry no review")
+    p = sub.add_parser("audit", help="reviewable commits that no review covers")
     p.add_argument(
         "--since",
         default=None,
-        help="ref or range; default is since the last reviewed commit",
+        help="ref or range; by records the default is upstream..HEAD, by "
+        "trailers since the last commit carrying a review trailer",
+    )
+    p.add_argument(
+        "--by",
+        choices=("records", "trailers"),
+        default="records",
+        help="read coverage from the review records (default) or the trailers",
     )
 
     if argv is None:
@@ -3325,7 +3496,7 @@ def main(argv=None):
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
         elif args.action == "audit":
-            result = audit(args.since)
+            result = audit(args.since, args.by)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
         else:

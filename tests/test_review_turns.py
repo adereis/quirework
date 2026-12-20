@@ -448,3 +448,18 @@ def test_a_finished_claude_turn_is_what_the_next_gate_reads(stopped, pace, monke
     assert _bank(record)["status"] == "completed"
     with pytest.raises(pacing.Stop):
         pace.gate("claude", "demo-model")
+
+
+def test_the_tracked_record_says_whether_the_report_finished(stopped, pace):
+    """The tracked record is what a later audit reads coverage from, so it
+    keeps whether the reviewer's own report finished and whether the turn
+    compacted: a partial report covers less than its range."""
+    record, _ = stopped()
+    state = review.read_json(record / "run.json")
+    review.write_json(record / "run.json", {**state, "persona": {"id": "demo"}})
+    _bank(record)
+    assignment = review.read_json(review.run_dir_for(RUN) / "_assignment.json")
+    (turn,) = assignment["turns"]
+    assert turn["report_status"] == "partial"
+    assert turn["compaction_observed"] is False
+    assert turn["delta"]["paths"] == ["chapters/kettle.md"]
