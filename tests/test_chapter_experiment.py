@@ -464,6 +464,63 @@ def test_wrong_session_identity_cannot_be_banked(tmp_path, monkeypatch, mode, re
     assert not (experiment.record / "arm-a.md").exists()
 
 
+def test_a_runner_that_updated_itself_does_not_stop_a_comparison(tmp_path, monkeypatch):
+    experiment = make_experiment(tmp_path, monkeypatch)
+    monkeypatch.setattr(exp.blind, "runner_version", lambda _: "test-next")
+    experiment.verify()
+
+
+def bank_on(experiment, monkeypatch, tmp_path, seat, key, release):
+    """Bank ``key`` for ``seat`` as if ``release`` had launched it."""
+    prompt = f"A fictional input for {key}"
+    experiment.state["sessions"][seat] = f"session-{seat}"
+    experiment.state["pending"] = {
+        "key": key,
+        "request_sha": hashlib.sha256(prompt.encode() + b"\0").hexdigest(),
+        "parent_id": f"session-{seat}",
+        "exit_code": 0,
+        "runner_version": release,
+    }
+    rollout = tmp_path / f"rollout-{key}.jsonl"
+    rollout.write_text("")
+    monkeypatch.setattr(
+        exp,
+        "parse_codex",
+        lambda *a: (
+            "A sufficiently long fictional reader reaction.",
+            {
+                "session_id": f"session-{seat}",
+                "rollout": str(rollout),
+                "model": "fictional-model",
+            },
+        ),
+    )
+    monkeypatch.setattr(exp, "history_image_hashes", lambda *a: [])
+    return experiment.turn(seat, key, prompt, [], "resume")
+
+
+def test_the_reaction_a_new_runner_release_first_serves_names_it(tmp_path, monkeypatch):
+    experiment = make_experiment(tmp_path, monkeypatch)
+    first = bank_on(experiment, monkeypatch, tmp_path, "a", "arm-a", "test-next")
+    assert first["runner_version"] == "test-next"
+    assert first["runner_changed"]["recorded_turn"] is None
+    assert first["warnings"] == [
+        "Runner changed since preparation: codex test-next served this "
+        "comparison from 'arm-a' on, where its plan recorded codex test."
+    ]
+    same = bank_on(experiment, monkeypatch, tmp_path, "b", "arm-b", "test-next")
+    assert "runner_changed" not in same and not same.get("warnings")
+    later = bank_on(experiment, monkeypatch, tmp_path, "c", "arm-c", "test-last")
+    assert later["runner_changed"] == dict(
+        runner="codex",
+        recorded="test-next",
+        recorded_turn="arm-b",
+        installed="test-last",
+        from_turn="arm-c",
+    )
+    assert later["warnings"][0].startswith("Runner changed during this comparison")
+
+
 def test_second_operator_cannot_enter_a_running_record(tmp_path):
     lock_path = tmp_path / ".lock"
     with lock_path.open("w") as owner:

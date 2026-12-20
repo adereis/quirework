@@ -4,6 +4,7 @@ The operator chooses questions, scope, delivery and acceptance. This controller
 only performs the declared turns, in order, preserving their evidence.
 """
 
+import datetime
 import hashlib
 import json
 import os
@@ -16,6 +17,7 @@ import time
 import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
 from quirework.providers import blind
@@ -27,6 +29,8 @@ from quirework.providers import quota
 from quirework.providers.quota import rewind_sessions, session_marks
 from quirework.providers import models as workshop_drivers
 from quirework.sops import personas
+from quirework.project import ConfigurationError
+from quirework.project import Project
 from quirework.project import current_project
 from quirework.project import submit
 from quirework.core import usage as usage_records
@@ -244,8 +248,18 @@ def resolve_window(p, config):
 
 def freeze_executor(destination):
     """Freeze the generic executor and its resolved project settings."""
+    return freeze_engine(destination / "executor", current_project().describe())
+
+
+def freeze_engine(engine, project):
+    """Copy the installed engine into ``engine`` with ``project``'s settings.
+
+    The same tree serves the engine a record freezes when it is prepared and
+    any engine it later adopts (``adopt``), so both are run, and checked,
+    the same way.
+    """
     package = Path(__file__).resolve().parents[1]
-    target = destination / "executor/src/quirework"
+    target = engine / "src/quirework"
     needed = {
         "__init__.py",
         "project.py",
@@ -267,8 +281,8 @@ def freeze_executor(destination):
         dest = target / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, dest)
-    write(destination / "executor/project.json", current_project().describe())
-    return hashes(destination / "executor")
+    write(engine / "project.json", project)
+    return hashes(engine)
 
 
 # Seat fields a plan may no longer write, each with what replaced it.
@@ -651,8 +665,7 @@ class Run:
             raise RuntimeError("frozen plan changed")
         if hashes(self.root / "inputs") != self.plan["input_hashes"]:
             raise RuntimeError("frozen input changed")
-        if hashes(self.root / "executor") != self.plan["executor_hashes"]:
-            raise RuntimeError("frozen executor changed")
+        verify_engines(self.root, self.plan)
         for seat in self.seats:
             state = self.state(seat)
             for label, attempts in state.get("retired_attempts", {}).items():
@@ -1219,6 +1232,10 @@ class Run:
         shutil.copyfile(receipt["rollout"], record / "native.jsonl")
         receipt["native_sha256"] = digest(record / "native.jsonl")
         receipt["outputs"] = output_transitions
+        # Which of the record's engines banked the turn: the one it froze,
+        # or one it adopted since (`adopt`), so a turn after an adoption
+        # says so in its own receipt.
+        receipt["engine"] = serving_engine(self.root)
         if pending.get("runner_version"):
             receipt["runner_version"] = pending["runner_version"]
             change = self.harness_change(seat, index, pending["runner_version"])
@@ -1962,6 +1979,7 @@ class Run:
         return dict(
             id=self.plan["id"],
             title=self.plan["title"],
+            engine=engine_history(self.root, self.plan),
             not_started=self.not_started(),
             seats={
                 name: dict(
@@ -2045,6 +2063,7 @@ class Run:
             # A partial export says which declared seats never ran, so the
             # finished ones are not read as the whole panel.
             not_started=self.not_started(),
+            engine=engine_history(self.root, self.plan),
             seats={},
         )
         for name in self.seats:
@@ -2153,9 +2172,14 @@ def pinned_config(config, served):
 
 
 def inside_executor(root):
-    """Whether this process is the record's own frozen executor."""
-    executor = Path(root).expanduser().resolve() / "executor"
-    return Path(__file__).resolve().is_relative_to(executor)
+    """Whether this process is one of the record's own engines.
+
+    The engine it froze at preparation, or one it adopted later; either is
+    the record's code running, never a bootstrap to dispatch from.
+    """
+    root = Path(root).expanduser().resolve()
+    here = Path(__file__).resolve()
+    return here.is_relative_to(root / "executor") or here.is_relative_to(root / ENGINES)
 
 
 def frozen_dispatch(root, args):
@@ -2165,11 +2189,10 @@ def frozen_dispatch(root, args):
     plan = read(root / "plan.json")
     if digest(root / "plan.json") != read(root / "plan-digest.json")["sha256"]:
         raise RuntimeError("frozen plan changed")
-    executor = root / "executor"
-    if hashes(executor) != plan["executor_hashes"]:
-        raise RuntimeError("frozen executor changed")
+    verify_engines(root, plan)
     if inside_executor(root):
         return None
+    executor = current_engine(root)
     env = os.environ.copy()
     env["PYTHONPATH"] = str(executor / "src")
     env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -2179,6 +2202,264 @@ def frozen_dispatch(root, args):
     return subprocess.run(
         [sys.executable, "-m", "quirework.runs", *args], cwd=executor, env=env
     ).returncode
+
+
+# A record's adopted engines, each in a directory of its own, and the ledger
+# that says which was adopted when, from what and why. Both sit beside the
+# frozen executor and never inside it, so adopting changes no byte the record
+# froze: the plan, its digest and the executor's hashes stay as prepared.
+ENGINES = "engines"
+ADOPTIONS = "adoptions.json"
+
+
+def adoptions(root):
+    """A record's engine adoptions, oldest first; empty for one with none."""
+    path = Path(root) / ADOPTIONS
+    return read(path)["adoptions"] if path.exists() else []
+
+
+def current_engine(root):
+    """The engine a record runs: the one it adopted last, or the one it froze."""
+    entries = adoptions(root)
+    return Path(root) / (entries[-1]["to"]["engine"] if entries else "executor")
+
+
+def tree_identity(file_hashes):
+    """One digest naming a frozen engine, made from its files' hashes."""
+    return hashlib.sha256(json.dumps(file_hashes, sort_keys=True).encode()).hexdigest()
+
+
+def frozen_version(engine):
+    """The ``__version__`` a frozen engine's own source declares."""
+    source = (Path(engine) / "src/quirework/__init__.py").read_text()
+    found = re.search(r'^__version__ = "([^"]+)"', source, re.M)
+    return found.group(1) if found else None
+
+
+def verify_engines(root, plan):
+    """Raise unless the frozen executor and every adopted engine are intact.
+
+    Each adoption names the engine it replaced by digest, so the ledger is
+    also checked as a chain: an entry that does not follow the engine before
+    it, or an engine whose files are not the ones its entry hashed, stops the
+    record as a changed executor always has.
+    """
+    root = Path(root)
+    if hashes(root / "executor") != plan["executor_hashes"]:
+        raise RuntimeError("frozen executor changed")
+    before = tree_identity(plan["executor_hashes"])
+    for entry in adoptions(root):
+        engine = entry["to"]["engine"]
+        if entry["from"]["digest"] != before:
+            raise RuntimeError(
+                f"engine adoption {entry['number']} does not follow the engine "
+                "the record ran before it"
+            )
+        if (
+            hashes(root / engine) != entry["hashes"]
+            or tree_identity(entry["hashes"]) != entry["to"]["digest"]
+        ):
+            raise RuntimeError(f"adopted engine {engine} changed")
+        before = entry["to"]["digest"]
+
+
+def engine_history(root, plan):
+    """The engine a record froze and each it adopted since, for `inspect`."""
+    root = Path(root)
+    return dict(
+        frozen=dict(
+            engine="executor",
+            version=frozen_version(root / "executor"),
+            digest=tree_identity(plan["executor_hashes"]),
+        ),
+        adoptions=[
+            {k: v for k, v in entry.items() if k != "hashes"}
+            for entry in adoptions(root)
+        ],
+        current=str(current_engine(root).relative_to(root)),
+    )
+
+
+def serving_engine(root):
+    """Which engine is writing a receipt, named in the receipt.
+
+    One of the record's own when the run goes through its bootstrap, as
+    every operator command does. Library code running the engine straight
+    from the installed package says so instead of claiming a record's.
+    """
+    from quirework import __version__
+
+    root = Path(root).expanduser().resolve()
+    here = Path(__file__).resolve()
+    for entry in reversed(adoptions(root)):
+        if here.is_relative_to(root / entry["to"]["engine"]):
+            return dict(entry["to"], adopted=entry["number"], adopted_at=entry["at"])
+    if here.is_relative_to(root / "executor"):
+        return dict(
+            engine="executor",
+            version=frozen_version(root / "executor"),
+            digest=tree_identity(read(root / "plan.json")["executor_hashes"]),
+        )
+    return dict(engine="installed", version=__version__)
+
+
+def installed_revision():
+    """The installed engine's version, and its commit when run from a clone.
+
+    ``commit`` is named only where the package is the ``src/quirework`` of
+    a git checkout, never a repository that merely contains a virtual
+    environment, and ``modified`` says whether the package's files differ
+    from that commit. The engine's digest identifies it either way.
+    """
+    from quirework import __version__
+
+    package = Path(__file__).resolve().parents[1]
+    unknown = dict(version=__version__, commit=None, modified=None)
+
+    def git(*argv):
+        done = subprocess.run(
+            ["git", "-C", str(package), *argv],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    try:
+        top = git("rev-parse", "--show-toplevel")
+        if not top or Path(top).resolve() / "src/quirework" != package:
+            return unknown
+        commit = git("rev-parse", "HEAD")
+        status = git("status", "--porcelain", "--", ".")
+    except (OSError, subprocess.SubprocessError):
+        return unknown
+    if commit is None or status is None:
+        return unknown
+    return dict(version=__version__, commit=commit, modified=bool(status))
+
+
+def _release(version):
+    found = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version or "")
+    return tuple(int(n) for n in found.groups()) if found else None
+
+
+def adopt(root, reason):
+    """Move a prepared record onto the installed engine, keeping the old one.
+
+    A record runs the engine it froze, which keeps every turn of it under
+    one set of rules. That also keeps it from ever taking a fix: a refusal
+    the installed Quirework has since dropped stops the record for good,
+    and a distinct new run loses its sessions. Adopting is the operator's
+    explicit way on. The installed engine is frozen into ``engines/N``
+    beside the executor, and a dated entry in ``adoptions.json`` names the
+    engine it replaces and the new one, each by version, commit where known
+    and digest, with the reason given. Nothing the record froze is touched,
+    and every receipt written afterwards names the engine that wrote it.
+
+    The record keeps the settings it froze: the new engine is handed the
+    old one's ``project.json``, because an adoption changes the code that
+    runs a record, never the configuration it was prepared under.
+    """
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValueError(
+            "say why the record adopts the installed engine: --reason TEXT"
+        )
+    root = Path(root).expanduser().resolve()
+    if inside_executor(root):
+        raise RuntimeError(
+            "adopt from the installed Quirework, not from one of the record's "
+            "own engines"
+        )
+    # Refuses a plan whose schema the installed engine cannot read.
+    run = Run(root)
+    locks = {root / "run.lock", *(root / "locks").glob("*.lock")}
+    locks |= {root / "locks" / f"{seat}.lock" for seat in run.seats}
+    with ExitStack() as held:
+        # Every lock an operator of any engine's era could hold, without
+        # waiting: a seat being run is not moved under its operator.
+        for path in sorted(locks):
+            held.enter_context(lock(path))
+        run.verify()
+        running = [
+            seat
+            for seat in run.seats
+            if (pending := run.state(seat).get("pending"))
+            and pending.get("pid")
+            and process_identity(pending["pid"]) == pending.get("process_identity")
+        ]
+        if running:
+            raise RuntimeError(
+                f"seat {', '.join(running)} has a turn's process still running; "
+                "adopt once it has exited"
+            )
+        entries = adoptions(root)
+        current = current_engine(root)
+        before = (
+            dict(entries[-1]["to"])
+            if entries
+            else dict(
+                engine="executor",
+                version=frozen_version(current),
+                commit=None,
+                modified=None,
+                digest=tree_identity(run.plan["executor_hashes"]),
+            )
+        )
+        after = installed_revision()
+        older, newer = _release(before["version"]), _release(after["version"])
+        if older and newer and newer < older:
+            raise RuntimeError(
+                f"the installed Quirework {after['version']} is older than the "
+                f"engine this record runs ({before['version']}); an older engine "
+                "may misread what a newer one wrote"
+            )
+        if not (current / "project.json").is_file():
+            raise RuntimeError(
+                f"{before['engine']} froze no project settings for a new engine "
+                "to carry on with"
+            )
+        settings = read(current / "project.json")
+        try:
+            Project.from_settings(settings["root"], settings["settings"])
+        except ConfigurationError as exc:
+            raise RuntimeError(
+                "the installed engine cannot load the settings this record froze: "
+                f"{exc}"
+            ) from exc
+        (root / ENGINES).mkdir(exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=".adopt-", dir=root / ENGINES))
+        try:
+            file_hashes = freeze_engine(staging, settings)
+            identity = tree_identity(file_hashes)
+            if identity == before["digest"]:
+                raise ValueError(
+                    "the record already runs the installed engine; nothing to adopt"
+                )
+            # Numbered past any directory a crashed adoption left unlisted,
+            # so an entry never names a tree it did not hash.
+            taken = [
+                int(p.name) for p in (root / ENGINES).iterdir() if p.name.isdigit()
+            ]
+            number = max([len(entries), *taken]) + 1
+            target = root / ENGINES / str(number)
+            staging.rename(target)
+        except BaseException:
+            # Only this adoption's own staging tree, and only while unlisted.
+            if staging.exists():
+                shutil.rmtree(staging)
+            raise
+        entry = dict(
+            number=number,
+            at=datetime.datetime.now(datetime.timezone.utc).isoformat(
+                timespec="seconds"
+            ),
+            reason=reason.strip(),
+            **{"from": before},
+            to=dict(engine=f"{ENGINES}/{number}", **after, digest=identity),
+            hashes=file_hashes,
+        )
+        write(root / ADOPTIONS, dict(adoptions=[*entries, entry]))
+    return dict(record=str(root), **{k: v for k, v in entry.items() if k != "hashes"})
 
 
 def retire_attempt(run, seat, turn, reason):
@@ -2348,6 +2629,7 @@ def import_answer(run, seat, turn, answer_path, provenance):
         **provenance,
         transport="external import",
         verification="human attestation; native transport unverified",
+        engine=serving_engine(run.root),
     )
     write(record / "receipt.json", receipt)
     state["done"][turn] = dict(

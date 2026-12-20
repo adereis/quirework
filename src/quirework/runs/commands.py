@@ -84,6 +84,17 @@ def main(argv=None):
     p.add_argument("turn")
     p.add_argument("answer")
     p.add_argument("--provenance", required=True)
+    p = sub.add_parser(
+        "adopt",
+        help="move a prepared record onto the installed engine, keeping the "
+        "one it froze",
+    )
+    p.add_argument("record")
+    p.add_argument(
+        "--reason",
+        required=True,
+        help="why the record cannot go on under its engine; kept with the adoption",
+    )
     p = sub.add_parser("observe", help="report warnings and policy violations")
     p.add_argument("record")
     p = sub.add_parser(
@@ -143,6 +154,11 @@ def main(argv=None):
             return 0 if result["valid"] else 1
         if args.action == "prepare":
             result = engine.prepare(args.plan, args.record)
+        elif args.action == "adopt":
+            # Done here and never handed to the record's engine: the engine
+            # being replaced does not know the command, and must not be the
+            # one deciding whether it is replaced.
+            result = engine.adopt(args.record, args.reason)
         elif args.action == "capabilities":
             result = harness.CAPABILITIES
         else:
@@ -293,16 +309,16 @@ def resolved_pacing(args):
 
 
 def pacing_arguments(args):
-    """What `start` hands the record's frozen executor about pacing.
+    """What `start` hands the record's current engine about pacing.
 
-    An executor that knows pacing gets the settings resolved here, where the
+    An engine that knows pacing gets the settings resolved here, where the
     operator's per-user file, project and flags are. One frozen before pacing
     existed has no parser for them; it does know `--wait-quota`, whose
     default there waits six hours, so it is told 0 unless the operator asked
     to wait. Older still, it is told nothing it could not parse.
     """
     settings = resolved_pacing(args)
-    executor = Path(args.record) / "executor/src/quirework"
+    executor = engine.current_engine(args.record) / "src/quirework"
     if (executor / "providers/pacing.py").is_file():
         return ["--pacing-settings", json.dumps(settings)]
     print(

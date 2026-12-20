@@ -1307,9 +1307,33 @@ turn a different release serves carries a warning naming the release it
 replaced, the new one and the turn, with the same facts under
 `harness_changed`. A seat whose answers span two releases therefore
 completes with warnings and says where the change fell. A record frozen
-before this refuses a changed harness, as its own executor did, until
-the recorded release is installed again; otherwise its remaining
-recovery is a distinct new run.
+before this refuses a changed harness, as its own executor did, until it
+adopts the installed engine or the recorded release is installed again.
+The chapter experiment treats a runner update the same way: the reaction
+a new release first serves names both releases under `runner_changed`.
+
+A record runs the engine it froze, so a fix made to Quirework since,
+such as the one above, never reaches a record prepared before it.
+`sop runs adopt RECORD --reason TEXT` moves a prepared record onto the
+installed engine when the operator decides it should take one. Nothing
+the record froze changes. The installed engine is frozen into
+`engines/N` beside the executor, with the settings the record froze
+rather than the project's current ones. A dated entry in
+`adoptions.json` names the engine it replaces and the new one, each by
+version, commit where one is known, and digest, with the reason given.
+From then on every command runs the new engine, and `verify` checks each
+adopted engine against its entry as it checks the executor against the
+plan. `inspect` and `export` list the adoptions under `engine`, and
+every receipt written afterwards names the engine that wrote it under
+its own `engine`. An adoption refuses while any seat's lock is held or a
+turn's process still runs, since a seat is never moved under its
+operator. It also refuses a record that fails `verify`, a plan or frozen
+settings the installed engine cannot read, an installed release older
+than the engine the record runs, and a record that already runs the
+installed engine. A turn left pending with no process is reconciled by
+the new engine, as `collect` or `start` would reconcile it. A Quirework
+older than this does not read adoptions and would run the engine the
+record froze, so an adopted record is run with this one or a newer one.
 
 A long reply at high effort can reach the model's output ceiling. Claude
 Code then stops the response, writes a message of its own asking the

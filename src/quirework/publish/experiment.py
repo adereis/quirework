@@ -444,6 +444,22 @@ def canary(runner, label):
     return canaries.require(label, runner, build)
 
 
+def change_warning(change):
+    """The warning on the reaction a new runner release first served."""
+    name, installed, key = change["runner"], change["installed"], change["from_turn"]
+    if change["recorded_turn"] is None:
+        return (
+            f"Runner changed since preparation: {name} {installed} served this "
+            f"comparison from {key!r} on, where its plan recorded {name} "
+            f"{change['recorded']}."
+        )
+    return (
+        f"Runner changed during this comparison: {name} {installed} served it "
+        f"from {key!r} on, after {name} {change['recorded']} served "
+        f"{change['recorded_turn']!r}, so its reactions came from two releases."
+    )
+
+
 def image_message(prompt, images):
     content = [{"type": "text", "text": prompt}]
     content += [
@@ -518,8 +534,9 @@ class Experiment:
             )
         if self.plan["blind_sha"] != digest(blind.__file__):
             raise RuntimeError("shared confinement code changed since preparation")
-        if blind.runner_version(self.runner) != self.plan["runner_version"]:
-            raise RuntimeError("runner version changed since preparation")
+        # A runner that updated itself since preparation is no reason to stop:
+        # each launch proves the installed release blind with its canary, and
+        # the reaction it banks names that release (`runner_change`).
         for rel, expected in self.plan["hashes"].items():
             if digest(self.record / rel) != expected:
                 raise RuntimeError(f"frozen experiment input changed: {rel}")
@@ -620,6 +637,9 @@ class Experiment:
                 "request_sha": request_hash,
                 "mode": mode,
                 "parent_id": sid,
+                # The release this submission runs on, the one its canary
+                # proved, which need not be the one the plan recorded.
+                "runner_version": proven["version"],
             }
             self.save()
             if blind.backend_error():
@@ -760,6 +780,12 @@ class Experiment:
             raise RuntimeError("persisted reading history lost or changed page images")
         receipt["verified_history_images"] = sum(expected_images.values())
         receipt["exit_code"] = self.state["pending"].get("exit_code")
+        if served := self.state["pending"].get("runner_version"):
+            receipt["runner_version"] = served
+            change = self.runner_change(key, served)
+            if change:
+                receipt["runner_changed"] = change
+                receipt.setdefault("warnings", []).append(change_warning(change))
         self.state["served_model"] = receipt["model"]
         self.state["sessions"][seat] = actual_sid
         dest = self.record / f"{key}.md"
@@ -782,6 +808,28 @@ class Experiment:
                 f"{key}: answer banked, but process exited {receipt['exit_code']}; halt"
             )
         return receipt
+
+    def runner_change(self, key, served):
+        """Where the release serving ``key`` differs from the one before it.
+
+        One runner serves every arm, so the release before is the one the
+        comparison's last banked reaction ran on, or the plan's when none
+        names one. The reaction a new release first serves names both, and
+        later ones carry only their own ``runner_version``.
+        """
+        recorded, recorded_key = self.plan["runner_version"], None
+        for done_key, done in self.state["done"].items():
+            if done.get("runner_version"):
+                recorded, recorded_key = done["runner_version"], done_key
+        if not recorded or recorded == served:
+            return None
+        return dict(
+            runner=self.runner,
+            recorded=recorded,
+            recorded_turn=recorded_key,
+            installed=served,
+            from_turn=key,
+        )
 
     def checkpoint(self):
         if self.state["pending"]:
