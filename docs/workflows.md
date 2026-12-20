@@ -1140,16 +1140,30 @@ A range `A..B` covers the commits after `A`, not `A` itself. To review
 the last three commits, pass `HEAD~3..HEAD`, not `HEAD~2..HEAD`. Before
 the reviewer starts, `review run` prints the commits the range covers
 and names the base it leaves out. Read that list before waiting on the
-review. Beside it, every turn prints one line naming the reviewer as it
-will launch: harness, model, effort, context window, whether compaction
-is prevented or only detected, and whether it is jailed. `review prompt`
-prints the same line, so the check before paying for a turn is one line
-rather than an argv behind a hundred lines of jail mounts. While a turn
-runs, `review status RUN --short` answers what a poll asks: which turns
-ended and how, how far the running one has got, and which can be
-continued. For a turn still running, status also reads the harness's own
-streams. It lists any compaction events, found by event type because the
-word itself turns up in whatever the reviewer read. It gives the last
+review. A paths file narrows the delta. With `--range HEAD` it names the
+files to review, and the reviewer reads each in full. A new, untracked
+or git-ignored file counts, so a draft kept in an ignored scratch file
+can be reviewed before anyone decides on it, and so can a file on a
+clean tree, which a bare `--range HEAD` refuses. The prompt and the
+record say how git saw each file, and a file the review policy hides is
+refused, since the reviewer would read nothing there. With
+`--range A..B` the paths file names prefixes. Only the range's commits
+that touch them are reviewed, which keeps another session's commits
+landed inside the range out of the review. The commits it leaves out are
+printed, named in the prompt as not under review and kept in the record,
+so the record never claims more than the reviewer read. A prefix that
+names nothing the range changed is refused, since a mistyped one would
+review nothing and look clean. A resume keeps the run's paths. Beside
+it, every turn prints one line naming the reviewer as it will launch:
+harness, model, effort, context window, whether compaction is prevented
+or only detected, and whether it is jailed. `review prompt` prints the
+same line, so the check before paying for a turn is one line rather than
+an argv behind a hundred lines of jail mounts. While a turn runs,
+`review status RUN --short` answers what a poll asks: which turns ended
+and how, how far the running one has got, and which can be continued.
+For a turn still running, status also reads the harness's own streams.
+It lists any compaction events, found by event type because the word
+itself turns up in whatever the reviewer read. It gives the last
 request's size against the window, and says why when the harness does
 not report one. So a compaction halfway through shows at the next poll
 rather than when the turn is collected. `review watch RUN` follows the

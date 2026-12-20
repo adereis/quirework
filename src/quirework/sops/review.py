@@ -201,11 +201,12 @@ def delta_paths(delta):
     report's `file:line` citations and quotations may then describe a state
     that no longer exists.
     """
-    if delta and delta.get("paths"):
-        return delta["paths"]
     if not delta or delta.get("kind") != "range":
+        if delta and delta.get("paths"):
+            return delta["paths"]
         return [f for f in git("diff", "--name-only", "HEAD").split() if f]
-    return [f for f in git("diff", "--name-only", delta["spec"]).split() if f]
+    limit = ["--", *delta["paths"]] if delta.get("paths") else []
+    return [f for f in git("diff", "--name-only", delta["spec"], *limit).split() if f]
 
 
 def reviewed_hashes(delta):
@@ -283,31 +284,120 @@ def _find_only_verdict(moved, in_scope, jailed):
     }
 
 
-def resolve_range(spec):
-    """Validate the delta and return it with the commits it actually covers."""
-    if spec in ("", None):
-        _fail(
-            "a review needs a delta: pass --range A..B, or --range HEAD for the "
-            "working tree"
-        )
-    if spec == "HEAD":
-        if not git("status", "--porcelain").strip():
-            _fail("--range HEAD means the uncommitted working tree, and it is clean")
-        return {"spec": "HEAD", "kind": "worktree", "commits": []}
-    if ".." not in spec:
-        _fail(f"not a git range: {spec!r} (expected A..B)")
+def _log(spec, paths=()):
+    """`git log --format='%H %s'` over ``spec``, limited to ``paths``."""
     p = subprocess.run(
-        ["git", "-C", str(current_project().root), "log", "--format=%H %s", spec],
+        ["git", "-C", str(current_project().root), "log", "--format=%H %s", spec]
+        + (["--", *paths] if paths else []),
         capture_output=True,
         text=True,
         check=False,
     )
     if p.returncode:
         _fail(f"git cannot resolve {spec!r}: {p.stderr.strip()[:200]}")
-    commits = [line for line in p.stdout.splitlines() if line.strip()]
-    if not commits:
+    return [line for line in p.stdout.splitlines() if line.strip()]
+
+
+def _relative(path):
+    """A checkout-relative path from a paths file, or a refusal."""
+    p = Path(path)
+    if p.is_absolute() or ".." in p.parts or not p.parts:
+        _fail(f"review path must be relative to the checkout: {path}")
+    return p
+
+
+def _target_files(paths):
+    """The named files of a working-tree review, checked one by one.
+
+    Each must be a file inside the checkout, or one that git tracked and the
+    tree has since deleted. An ignored file is allowed: a draft a person keeps
+    out of history is still material a reviewer can be asked to read. A file
+    the review policy hides is refused, since the reviewer would read nothing
+    there and the record would claim it had been reviewed.
+    """
+    root = current_project().root
+    hidden = hidden_paths()
+    selected = []
+    for path in paths:
+        p = _relative(path)
+        if p.as_posix() in selected:
+            _fail(f"duplicate review path: {path}")
+        target = root / p
+        if (
+            target.is_symlink()
+            or target.is_dir()
+            or not target.resolve().is_relative_to(root.resolve())
+        ):
+            _fail(f"review target must be a file: {path}")
+        if not target.exists() and not git("ls-files", "--", p.as_posix()).strip():
+            _fail(f"review target is absent and was not tracked: {path}")
+        if any(target.resolve().is_relative_to(h) for h in hidden):
+            _fail(
+                f"review target is hidden from the reviewer by the review "
+                f"policy: {path}"
+            )
+        selected.append(p.as_posix())
+    return selected
+
+
+def _path_state(path):
+    """How git sees one named file: modified, untracked, ignored or unchanged."""
+    line = git("status", "--porcelain", "--ignored", "--", path).splitlines()
+    code = line[0][:2] if line else ""
+    if code == "!!":
+        return "ignored"
+    if code == "??":
+        return "untracked"
+    return "modified" if code.strip() else "unchanged"
+
+
+def resolve_range(spec, paths=None):
+    """Validate the delta and return it with the commits it actually covers.
+
+    ``paths`` narrows the delta. For the working tree (``HEAD``) they are the
+    files to review, read in full whatever git thinks of them, so a named
+    file makes a review possible on a clean tree. For a range they are path
+    prefixes: only the commits touching them are reviewed, and the range's
+    other commits are recorded as left out.
+    """
+    if spec in ("", None):
+        _fail(
+            "a review needs a delta: pass --range A..B, or --range HEAD for the "
+            "working tree"
+        )
+    paths = [p.strip() for p in paths or [] if p.strip()]
+    if spec == "HEAD":
+        delta = {"spec": "HEAD", "kind": "worktree", "commits": []}
+        if paths:
+            delta["paths"] = _target_files(paths)
+            delta["states"] = {p: _path_state(p) for p in delta["paths"]}
+        elif not git("status", "--porcelain").strip():
+            _fail(
+                "--range HEAD means the uncommitted working tree, and it is "
+                "clean; name the files to review with --paths-file"
+            )
+        return delta
+    if ".." not in spec:
+        _fail(f"not a git range: {spec!r} (expected A..B)")
+    every = _log(spec)
+    if not every:
         _fail(f"{spec!r} covers no commits; there is nothing to review")
-    delta = {"spec": spec, "kind": "range", "commits": commits}
+    delta = {"spec": spec, "kind": "range", "commits": every}
+    if paths:
+        prefixes = []
+        for path in paths:
+            p = _relative(path).as_posix()
+            if p in prefixes:
+                _fail(f"duplicate review path: {path}")
+            if not git("diff", "--name-only", spec, "--", p).strip():
+                _fail(f"review path {path} names nothing {spec!r} changed")
+            prefixes.append(p)
+        kept = _log(spec, prefixes)
+        if not kept:
+            _fail(f"no commit in {spec!r} touches the review paths")
+        delta["paths"] = prefixes
+        delta["commits"] = kept
+        delta["excluded"] = [c for c in every if c not in kept]
     # `A..B` excludes `A`, so the commit a person names first is the one
     # review does not read. Recording it lets the run say so up front. A
     # three-dot range has no single base, so none is claimed for it.
@@ -319,14 +409,31 @@ def resolve_range(spec):
     return delta
 
 
+def _kept_paths(name, store, spec):
+    """The paths a run opened with, when a resume names a delta of their kind.
+
+    A run's paths are part of what it reviews, so a resume keeps them: the
+    same named files for a working-tree review, the same filter for a range.
+    """
+    path = store_dir_for(name, store) / "run.json"
+    prior = read_json(path).get("delta", {}) if path.exists() else {}
+    kind = "worktree" if spec == "HEAD" else "range"
+    return prior.get("paths") if prior.get("kind") == kind else None
+
+
 def describe_range(delta):
     """The lines that show an operator what a range review will read."""
     if delta.get("kind") != "range":
         return []
     lines = [f"range {delta['spec']}: {len(delta['commits'])} commit(s)"]
+    if delta.get("paths"):
+        lines[0] += f" touching {', '.join(delta['paths'])}"
     for line in delta["commits"]:
         sha, _, subject = line.partition(" ")
         lines.append(f"  {sha[:9]} {subject}")
+    for line in delta.get("excluded", []):
+        sha, _, subject = line.partition(" ")
+        lines.append(f"  outside the paths, not reviewed: {sha[:9]} {subject}")
     if delta.get("base"):
         lines.append(f"  base, not reviewed: {delta['base'][:9]}")
     return lines
@@ -350,6 +457,26 @@ The uncommitted working tree: `git status` and `git diff`, plus any staged
 change in `git diff --cached`. Nothing is committed yet.
 """
 
+DELTA_RANGE_PATHS = """\
+The commits in `git log {spec} -- {pathspec}` and their net diff over those
+paths, `git diff {spec} -- {pathspec}`:
+
+{commits}
+"""
+
+DELTA_EXCLUDED = """\
+The range also holds these commits, which touch none of those paths. They
+are not under review:
+
+{commits}
+"""
+
+DELTA_MATERIAL = """\
+The named files below, each read in full. A file git ignores or does not
+track shows in no diff, so read it as it stands in the checkout. Beside
+each file, how git sees it now.
+"""
+
 
 def compose(
     brief_text, delta, report_path, *, persona=None, kind="consistency", harness=None
@@ -363,15 +490,31 @@ def compose(
     """
     if delta["kind"] == "range":
         listed = "\n".join("  " + c for c in delta["commits"])
-        block = DELTA_RANGE.format(spec=delta["spec"], commits=listed)
+        if delta.get("paths"):
+            block = DELTA_RANGE_PATHS.format(
+                spec=delta["spec"],
+                pathspec=" ".join(delta["paths"]),
+                commits=listed,
+            )
+            if delta.get("excluded"):
+                block += "\n" + DELTA_EXCLUDED.format(
+                    commits="\n".join("  " + c for c in delta["excluded"])
+                )
+        else:
+            block = DELTA_RANGE.format(spec=delta["spec"], commits=listed)
+    elif delta.get("paths") and delta.get("states"):
+        block = DELTA_MATERIAL + "\n".join(
+            f"  {p} ({delta['states'][p]})" for p in delta["paths"]
+        )
+        block += "\n\nReview only these target paths and their necessary dependencies."
     else:
         block = DELTA_WORKTREE
-    if delta.get("paths"):
-        block += (
-            "\n\nReview only these target paths and their necessary dependencies.\n"
-        )
-        block += "New untracked files are part of the review; read them in full.\n"
-        block += "\n".join("  " + p for p in delta["paths"])
+        if delta.get("paths"):
+            block += (
+                "\n\nReview only these target paths and their necessary dependencies.\n"
+            )
+            block += "New untracked files are part of the review; read them in full.\n"
+            block += "\n".join("  " + p for p in delta["paths"])
     if kind not in ("consistency", "procedure"):
         _fail("review kind must be consistency or procedure")
     text = (
@@ -930,6 +1073,8 @@ def preflight(delta, record, env, config=None):
     jail += ["--chdir", root]
     if delta.get("kind") == "range":
         probe = ["git", "--no-optional-locks", "log", "--format=%H", delta["spec"]]
+        if delta.get("paths"):
+            probe += ["--", *delta["paths"]]
         expected = [c.split(" ", 1)[0] for c in delta["commits"]]
     else:
         probe = ["git", "--no-optional-locks", "rev-parse", "HEAD"]
@@ -1380,33 +1525,9 @@ def start(
     profile = personas.resolve(persona)
     if kind not in ("consistency", "procedure"):
         _fail("review kind must be consistency or procedure")
-    delta = resolve_range(range_spec)
-    if paths is not None:
-        if delta["kind"] != "worktree":
-            _fail("--paths-file is for a working-tree review (--range HEAD)")
-        selected = []
-        for path in paths:
-            path = path.strip()
-            if not path:
-                continue
-            p = Path(path)
-            if p.is_absolute() or ".." in p.parts or not p.parts:
-                _fail(f"review path must be relative to the checkout: {path}")
-            if p.as_posix() in selected:
-                _fail(f"duplicate review path: {path}")
-            target = current_project().root / p
-            if (
-                target.is_symlink()
-                or target.is_dir()
-                or not target.resolve().is_relative_to(current_project().root.resolve())
-            ):
-                _fail(f"review target must be a file: {path}")
-            if not target.exists() and not git("ls-files", "--", p.as_posix()).strip():
-                _fail(f"review target is absent and was not tracked: {path}")
-            selected.append(p.as_posix())
-        if not selected:
-            _fail("review path list is empty")
-        delta["paths"] = selected
+    if paths is not None and not any(p.strip() for p in paths):
+        _fail("review path list is empty")
+    delta = resolve_range(range_spec, paths)
     # Printed before the reviewer starts, because a range one commit short is
     # found otherwise only by a reviewer who notices and says so.
     for line in describe_range(delta):
@@ -1511,9 +1632,24 @@ def _turn(
     if (
         delta.get("kind") == "worktree"
         and "paths" not in delta
+        and state["delta"].get("kind") == "worktree"
         and state["delta"].get("paths")
     ):
-        delta = {**delta, "paths": state["delta"]["paths"]}
+        delta = {
+            **delta,
+            **{
+                k: state["delta"][k] for k in ("paths", "states") if k in state["delta"]
+            },
+        }
+    elif (
+        delta.get("kind") == "range"
+        and "paths" not in delta
+        and state["delta"].get("kind") == "range"
+        and state["delta"].get("paths")
+    ):
+        # A resume names the new commits; the run's filter still decides
+        # which of them are its business.
+        delta = resolve_range(delta["spec"], state["delta"]["paths"])
     persona = state.get("persona", persona)
     if persona:
         personas.verify(persona)
@@ -2871,8 +3007,12 @@ that still asks for such a file. A Codex run sizes Codex's limit on loaded
 guides to the project's own, so they arrive whole rather than cut at 32 KiB.
 
 New runs accept --persona ID (default: the configured project persona), --kind
-consistency|procedure, and --paths-file FILE for explicit target paths including
-new files. The persona is frozen; resume and fork cannot select another one.
+consistency|procedure, and --paths-file FILE. With --range HEAD the file names
+the files to review, read in full: new, untracked or git-ignored files
+included, and on a clean tree too. With --range A..B it names path prefixes:
+only the range's commits touching them are reviewed, and the rest are recorded
+as left out. A resume keeps the run's paths. The persona is frozen; resume and
+fork cannot select another one.
 
 A new run gets the harness's web search and page fetch by default, since a
 review is contextual and has no first impression to protect; --no-web closes
@@ -2946,7 +3086,9 @@ def main(argv=None):
             )
             p.add_argument(
                 "--paths-file",
-                help="newline-separated target paths, including new files",
+                help="newline-separated paths: files to read in full with "
+                "--range HEAD (even ignored ones, even on a clean tree), or "
+                "prefixes that filter a range's commits",
             )
             p.add_argument(
                 "--no-web",
@@ -3122,7 +3264,13 @@ def main(argv=None):
                 return 0
         elif args.action in ("resume", "fork"):
             name = resolve_run(args.run, args.store)
-            delta = resolve_range(args.range_spec) if args.range_spec else None
+            delta = (
+                resolve_range(
+                    args.range_spec, _kept_paths(name, args.store, args.range_spec)
+                )
+                if args.range_spec
+                else None
+            )
             with feed.narrating(
                 Feed(name, args.store, history="none", show=feed.BRIEF)
             ):

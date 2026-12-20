@@ -133,10 +133,12 @@ def stopped(tmp_path):
                 "run": RUN,
                 "config": CODEX,
                 "jailed": False,
+                # Named files, so the find-only check hashes them rather
+                # than asking git about a range that names no real commits.
                 "delta": {
-                    "kind": "range",
-                    "spec": "a..b",
-                    "commits": ["abc1234 Add the kettle"],
+                    "kind": "worktree",
+                    "spec": "HEAD",
+                    "commits": [],
                     "paths": ["chapters/kettle.md"],
                 },
                 "turns": [],
