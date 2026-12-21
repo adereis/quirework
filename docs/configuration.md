@@ -1627,12 +1627,12 @@ provider's refusal is a reading too: the window it names stays full
 until the reset it states. Antigravity states that reset as a span
 ("Resets in 2h10m"), which is read from the moment of the stop.
 
-The shared runner, a room, a chapter experiment, a workshop and a review
-each keep the reading of every turn they bank, and of a turn a limit
-stopped. That is the only way pacing learns what a Claude or a Codex
-turn spent, since neither account can be asked between turns. So a
-second review started after a first one sees the first one's spend
-before it launches.
+The shared runner, a room, a roundtable (whose turns a room's launch
+takes), a chapter experiment, a workshop and a review each keep the
+reading of every turn they bank, and of a turn a limit stopped. That is
+the only way pacing learns what a Claude or a Codex turn spent, since
+neither account can be asked between turns. So a second review started
+after a first one sees the first one's spend before it launches.
 
 The latest reading for each account is kept in the account's state
 directory (`providers.<harness>.state`, under
