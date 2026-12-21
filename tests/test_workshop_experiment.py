@@ -5,10 +5,12 @@ import json
 import os
 import shlex
 import subprocess
+import time
 
 import pytest
 
 from quirework.project import Project, project_scope
+from quirework.providers import pacing
 from quirework.sops import workshop
 
 PERSONA = {
@@ -779,3 +781,141 @@ def test_anonymize_seals_a_retried_writer_the_frozen_plan_does_not_list(
     assert workshop.anonymize(experiment, "kettle.md", seed=0)["drafts"] == 2
     key = workshop.read_json(experiment / "evaluation" / "identity-key.json")
     assert sorted(key.values()) == ["curlew-02", "plover"]
+
+
+# --------------------------------------------------------------------------- #
+# what a finished writer tells the next gate
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def pace(tmp_path, monkeypatch):
+    """The command's pacer, and every other one, reading the test's directory."""
+    monkeypatch.setattr(
+        pacing, "default_state_dir", lambda harness: tmp_path / "pacing" / harness
+    )
+    pacer = pacing.Pacer({}, probe=lambda: None)
+    token = pacing.activate(pacer)
+    yield pacer
+    pacing.deactivate(token)
+
+
+def finishes_with(monkeypatch, experiment, rows):
+    """Every launch prints ``rows`` as its stream and exits, writing no draft."""
+    stream = "".join(json.dumps(row) + "\n" for row in rows)
+    script = f"printf %s {shlex.quote(stream)}"
+    monkeypatch.setattr(
+        workshop.drivers, "command", lambda *a, **k: (["sh", "-c", script], b"")
+    )
+    monkeypatch.setattr(
+        workshop.drivers, "launch_context", lambda *a, **k: ([], {}, experiment)
+    )
+    monkeypatch.setattr(workshop.blind, "runner_version", lambda name: None)
+
+
+def rollout_at(home, session, percent):
+    """A Codex rollout, as a writer's private home keeps it, at ``percent`` of the week."""
+    day = home / "sessions" / "2026" / "01" / "01"
+    day.mkdir(parents=True, exist_ok=True)
+    row = {
+        "type": "event_msg",
+        "payload": {
+            "type": "token_count",
+            "rate_limits": {
+                "limit_id": "codex",
+                "primary": {
+                    "used_percent": 10.0,
+                    "window_minutes": 300,
+                    "resets_at": time.time() + 3600,
+                },
+                "secondary": {
+                    "used_percent": percent,
+                    "window_minutes": 10080,
+                    "resets_at": time.time() + 90 * 3600,
+                },
+            },
+        },
+    }
+    (day / f"rollout-2026-01-01T00-00-00-{session}.jsonl").write_text(
+        json.dumps(row) + "\n"
+    )
+
+
+def test_a_finished_codex_writer_is_what_the_next_gate_reads(
+    experiment, pace, canaries_pass, monkeypatch
+):
+    """Pacing has no live probe for Codex: it knows the account only from what
+    finished turns reported. A writer's turn that told the pacer nothing let
+    the next writer start past the weekly line."""
+    finishes_with(
+        monkeypatch,
+        experiment,
+        [
+            {"type": "thread.started", "thread_id": "th-9"},
+            {"type": "turn.completed", "usage": {}},
+        ],
+    )
+    home = workshop.blind.state_root(experiment / "writers" / "plover") / "codex"
+    rollout_at(home, "th-9", 97.0)
+    with pytest.raises(RuntimeError):
+        # No draft was written, so collection fails; the turn still spent.
+        workshop.run_writer(experiment, "plover")
+    with pytest.raises(pacing.Stop) as held:
+        pace.gate("codex", "fixture-model")
+    assert held.value.kind == "paced"
+
+
+def test_a_finished_claude_writer_is_what_the_next_gate_reads(
+    experiment, pace, canaries_pass, monkeypatch
+):
+    finishes_with(
+        monkeypatch,
+        experiment,
+        [
+            {
+                "type": "rate_limit_event",
+                "rate_limit_info": {
+                    "status": "allowed",
+                    "unifiedWindows": {
+                        "five_hour": {
+                            "utilization": 0.97,
+                            "resetsAt": time.time() + 3600,
+                        }
+                    },
+                },
+            }
+        ],
+    )
+    with pytest.raises(RuntimeError):
+        workshop.run_writer(experiment, "curlew")
+    with pytest.raises(pacing.Stop) as held:
+        pace.gate("claude", "fixture-model")
+    assert held.value.kind == "paced"
+
+
+def test_a_stopped_codex_writer_hands_its_rollout_to_the_pacer(
+    experiment, pace, tmp_path
+):
+    """The stop says why the turn ended; the rollout says where the account
+    stands, and only the two together are the reading the next gate needs."""
+    set_state(experiment, "plover", status="failed")
+    record = experiment / "records" / "plover"
+    home = workshop.blind.state_root(experiment / "writers" / "plover") / "codex"
+    rollout_at(home, "th-7", 96.0)
+
+    def stops():
+        (record / "events.jsonl").write_text(
+            json.dumps({"type": "thread.started", "thread_id": "th-7"})
+            + "\n"
+            + json.dumps(
+                {
+                    "type": "turn.failed",
+                    "error": {"message": "You've hit your usage limit"},
+                }
+            )
+            + "\n"
+        )
+        raise RuntimeError("Codex has no completed turn")
+
+    with pytest.raises(pacing.Stop):
+        workshop.paced(experiment, "plover", take=stops)
+    saved = pacing.load(tmp_path / "pacing" / "codex", "codex")
+    assert saved.windows["seven_day"][0] == 96.0

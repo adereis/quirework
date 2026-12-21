@@ -852,12 +852,34 @@ def paced(root, writer, *, timeout=None, take=None):
                     who=f"writer {writer}",
                     resume=resume_command(where, writer),
                     record=record,
+                    rollout=_spent(record, _work, config).get("rollout"),
                 )
             except pacing.Stop as limit:
                 state["quota"] = limit.record()
                 write_json(record / "state.json", state)
                 raise limit from None
             take = lambda: resume(root, writer, timeout=timeout)  # noqa: E731
+
+
+def _spent(record, work, config):
+    """Where a writer's finished turn reports its account's windows.
+
+    A Claude stream and a Codex rollout carry both windows on every turn,
+    and nothing else does, so the next gate reads the account as this turn
+    left it. The rollout sits in the writer's private home, under the
+    session its stream names. A manual turn leaves no stream to read.
+    """
+    harness = config["harness"]
+    events = record / "events.jsonl"
+    if not events.is_file():
+        return {}
+    if harness == "claude":
+        return {"record": events}
+    if harness == "codex":
+        session = quota.session_id(harness, quota.rows(events))
+        rollout = pacing.codex_rollout(blind.state_root(work) / harness, session)
+        return {"rollout": rollout} if rollout else {}
+    return {}
 
 
 def _stream_mark(record):
@@ -978,6 +1000,16 @@ def run_writer(root, writer, *, manual=False, timeout=None, resume=None):
                 state.pop("pid", None)
                 state.pop("process_identity", None)
                 write_json(record / "state.json", state)
+                # What the turn spent, whatever collection then finds, so the
+                # next gate reads the account as it now stands. agy is probed
+                # live, and observing it only drops the probe this turn made
+                # stale. A quota stop is observed again by `paced`, together
+                # with the stop itself.
+                pacing.current().observe(
+                    state["config"]["harness"],
+                    state["config"].get("model"),
+                    **_spent(record, work, state["config"]),
+                )
                 return _collect(root, writer)
             except BaseException as exc:
                 # Do not mark a still-running external process dead. Recovery
