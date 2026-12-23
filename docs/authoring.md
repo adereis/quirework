@@ -328,16 +328,16 @@ A slug is a name, and a section can outgrow it: reverse what a section
 says and its slug may now say the opposite. The slug is written in the
 spec's heading, in its links and in its bare `#slug` references, in
 every sidecar that binds the section or names it in a mark's body, in
-supplement citations and the related-work register's, in the trail's
-heading and in the backfill ledger, so renaming it by hand means finding
-all of them. `quirework spec rename OLD NEW` renames it in every one,
-and refuses before writing anything if it cannot: a new name already in
-use, an anchor that is not one, a unit's own section moved to another
-unit. A reference resolves where it is written, as a binding does, so a
-unit's own spec that names its section bare keeps naming it bare. Code
-spans, comments and fenced blocks in the spec hold examples, which the
-checks do not read as references, and the rename leaves them alone.
-`--dry-run` lists the files it would change.
+supplement citations and the related-work register's, and in the trail's
+heading, so renaming it by hand means finding all of them.
+`quirework spec rename OLD NEW` renames it in every one, and refuses
+before writing anything if it cannot: a new name already in use, an
+anchor that is not one, a unit's own section moved to another unit. A
+reference resolves where it is written, as a binding does, so a unit's
+own spec that names its section bare keeps naming it bare. Code spans,
+comments and fenced blocks in the spec hold examples, which the checks
+do not read as references, and the rename leaves them alone. `--dry-run`
+lists the files it would change.
 
 `quirework spec notes --primer` prints the spec's sections first, then
 the marks in reading order. That is the one command to run at the start
@@ -689,192 +689,6 @@ summaries, the hook prints `specsummary.staged_unrevised()` beside it,
 the sections rewritten around a summary left as it was, and
 `specsummary.staged_unrevised_openings()`, the openings
 ([section summaries](#section-summaries)).
-
-### Backfilling a trail
-
-A spec that grew before it had a trail needs its history read, and a
-corpus of hundreds of sessions is too much for a strong model to read
-whole. `spec trail backfill` splits the work by what it costs. A cheap
-model reads each session once and flags every turn of yours that might
-have shaped any section. A strong model then takes one section at a
-time, reads everything flagged for it oldest first, and decides. Reading
-a session costs the same whether it is read for one section or for all
-of them, which is why each session is read once, against the whole list.
-
-```toml
-[manuscript]
-spec_trail = "private/spec-trail.md"
-spec_trail_leads = "private/spec-trail-leads"
-```
-
-`backfill plan` writes each session as a packet: your turns, numbered
-and stamped as `provenance show` gives them, each with the end of the
-reply it answered, so a bare "yes" can be read as the acceptance it was.
-It then writes a run plan that hands the packets to readers, one seat
-per batch, so no reader's context grows from one batch to the next. A
-reader is handed the menu, any `--material` and its packets as files,
-never as text in its prompt, and writes its answer to a file,
-`drafts/read.md`, in parts, one session's lines at a time, so it runs
-with the `write` tools. A harness can cut text pasted into a prompt
-without saying so, and a file is evidence only if the reader read it:
-its receipt counts, from the reader's own tool calls, the files it read
-in full (`supplied_files_read`), and warns of any it did not. A batch is
-bounded by estimated tokens (`--budget`) and by your turns (`--turns`,
-80 by default), because a reader's thinking grows with the turns it
-answers for, and each of its responses stops at its model's output
-limit. An answer written in parts no longer has to fit in one response,
-but no pass has yet measured how a reader spreads its thinking across
-its writes, so the cap stays. Short turns, such as red-pen marks, fill a
-token budget with more turns than a reader can answer. A session longer
-than `--turns` is read in parts of nearly equal length, one part to a
-seat. A part's packet says which turns it holds, and its turns keep
-their numbers. The plan names every session it hands out in parts. The
-run engine runs the plan, and continues it after a quota stop. Without
-`--out`, the plan takes a new directory in the project's private state,
-named for the day and the model, with a suffix for a second pass the
-same day. It prints the sessions by harness, the whole cost including
-each seat's menu, any session with neither a start time nor a recorded
-date (sorted first), and the prepare, start and import commands with
-their real paths. A Gemini review and a red-pen round log no times but
-record their date, and take their place by it. A red-pen round's packet
-opens by saying what its parts are, since only some of each mark is your
-words. A review-notes entry compares your copy of a block with the block
-rebuilt from source when the round was archived. A copy built by an
-older renderer held more than that rebuild, such as headings and notes
-agents had written, so the packet warns that those can show up among
-your "+ now" lines. A round records the book revision it was matched
-against, and the packet leaves out any "+ now" line the book's source
-already held at that revision, since such a line was not written in the
-round. It says how many it left out, or that git could not read the
-revision. A comment's file and line are where the archive matched its
-anchor, and a one-word anchor can match the wrong place, which the
-packet also says.
-
-`backfill import RECORD` reads each answer from the file its reader
-wrote, checks each flag against the corpus and keeps it in the ledger: a
-turn that is not yours, or a slug the spec does not have, is dropped and
-reported with its reason. A session whose reader did not say it finished
-is left for the next plan to hand out again. An answer imported by hand
-is the reply, and so is one in a record planned before readers wrote
-files. A reader that wrote no answer file has no answer: the run engine
-banks no turn without the file it names, so the turn stays pending with
-its session, and import says so, with the engine's reason.
-
-A plan hands out accepted sessions, and import checks each flag against
-the session's newest capture, as the trail reads it. That capture can
-still be pending review. A session that grew after the plan has a newer
-capture waiting, and a branch that has not accepted a session has only
-its pending one. Import records such a read anyway, because it finds
-each flagged turn by when it was logged, or by its words where nothing
-logs a time, wherever the turn sits now. It also marks the read: each
-read records under `capture` whether its capture was `accepted` or
-`pending`, and import names every session it checked against a pending
-one.
-
-Import says when a reader was cut off: an answer that stops partway
-through a line, in its file or its reply, with sessions left unfinished,
-is reported with the seat's output and thinking tokens. Those sessions
-are handed out again by the next plan; give them fewer turns per seat.
-The turn cap lowers this risk and cannot remove it, because thinking
-depends on what the turns hold: one dense session can use up a reader's
-room alone. Plan it again with a lower `--turns`, and it is read in
-parts.
-
-A read records which turns its packet held: each by the time it was
-logged, or by its words in a source that logs no times, never by its
-number. Numbers move. When the reader learns a new kind of turn, such as
-an answer you picked from a question's options or a prompt you typed
-while the model worked, that turn joins your turns and every later turn
-moves up one. A session counts as read once its reads cover every turn
-it holds now, so the next plan hands out only the turns no reader saw:
-the rest of a session read in parts, or the few turns a session gained
-after its read, in one packet that names them, each with the end of the
-reply it answered. A read recorded before reads kept their turns is
-matched to the reader it ran on, by how many turns it counted and where
-it put the turns it flagged. A read no reader fits vouches for no turn,
-and the plan says its session is read whole again. Named sessions
-(`--session ID`) are planned the same way, and `--reread` hands out
-every turn of the sessions a plan takes. `backfill status` counts the
-sessions read only in part and their unread turns.
-
-Import holds any seat whose receipt carries a warning, records nothing
-it read, and exits nonzero, so a warning reaches you rather than the
-ledger. A file the reader did not read in full is such a warning. The
-session bus an Antigravity reader signs in through is not: its receipt
-names it as a fact of the launch (the [workflow guide](workflows.md)
-describes the jail), and import records it on the seat. Import then
-prints each seat's share of flagged turns and warns about a seat with
-many turns and almost no flags. A flag count cannot tell a reader that
-skipped from one whose sessions held nothing, so a reader closes each
-session with an `about` sentence on what it was, written from turns it
-had to read. A warned seat lists each session's title, which the reader
-never saw, beside that sentence, and a mismatch or a missing one is the
-mark of a skipped packet. It ends with the pass as a whole: sessions
-read, models, flags by confidence, and sessions with no flag. A session
-with no flag is not suspect by itself; a turn can matter only beside
-another session, such as the unrelated thread in which a question is
-asked as a control.
-
-`backfill SLUG` lists a section's candidates oldest first: what each
-reader flagged, and the turns before the commits that changed the
-section. A reader names the section it thinks fits, so a turn that fits
-two can reach only one of them; `--also OTHER` adds what readers flagged
-for a neighbouring section, marked with its slug. The list notes two
-kinds of copy before you rule on either: a turn you sent twice, saying
-which copy drew the reply, and a turn captured twice, when a resumed
-session repeats the history it inherited under a new id. `--read` prints
-each candidate whole, after the end of the reply it answered, cut as a
-packet cuts it. A bare "yes, go" means only what that reply proposed, so
-ruling on one needs the reply, and a section with sixty candidates would
-otherwise take sixty `show` commands.
-
-A commit leads to the session that made it only where that session's
-model wrote the commit's subject, in the command, the message file or
-the reply reporting it; a session that saw the subject in a `git log`
-listing read about the commit and did not make it. A commit's quote is
-matched whatever quotation marks either side used. A quote of fewer than
-four words is looked for only in the session that made its commit, since
-"agreed" is in half the corpus. `trail suggest SLUG --diff` adds what
-each commit changed in the section, which tells you which paragraph a
-session's turns went into.
-
-A candidate the strong model keeps becomes a breadcrumb through
-`trail add`; one it drops is recorded with
-`backfill reject SLUG --session ID --turn N --reason "…"`, so no later
-pass pays to read it again. A section's whole ruling can go through
-`backfill rule SLUG FILE` instead, one JSON line per candidate:
-
-```
-{"keep": "correct", "session": "0badc0de", "turn": 3, "note": "Refuses speed."}
-{"reject": "Placement, not the claim.", "session": "0badc0de", "turn": 1}
-```
-
-Every line is checked before anything is written, so a mistake leaves
-the section as it was rather than half ruled. Only this step drops a
-candidate. A flag is a lead, never a breadcrumb, and the ledger is as
-private as the trail: its reasons paraphrase your turns.
-`backfill status` says how many sessions are read and which sections
-have candidates left; its counts are the readers' flags, and a section's
-list adds the turns its commits lead to.
-
-Ruling is the thorough route and the expensive one, and a trail is
-useful without it. A flag nobody has kept or rejected is a lead, and a
-section's trail reads its leads beside its breadcrumbs. Where a ledger
-holds any, `spec trail SLUG` ends on one line counting them, and
-`spec trail SLUG --leads` lists them after the breadcrumbs, oldest
-first: each turn's date, session and number, every reader's flag on it
-with its kind, confidence and reason, and the `provenance show` that
-opens it. Only the leads a reader flagged with high confidence are
-listed, unless `--all` asks for every one. A reader is told so, and
-asked to give high confidence only where your own words change, settle
-or reject what a section holds, medium where a turn bears on a section
-without showing whether it changed it, and low where it only touches the
-subject. `spec trail --unit U --leads` does the same for each section a
-unit binds. Whoever reads the trail judges a lead in context, and can
-still keep it with `trail add` or reject it with `backfill reject`,
-which takes it out of the count. A lead stays a reader's guess, never a
-breadcrumb. The turns a section's commits lead to are not leads here;
-the section's worklist lists those.
 
 ## 3. Marks
 

@@ -203,28 +203,6 @@ def test_a_post_with_a_spec_and_no_marks_has_a_primer(site, capsys):
     assert "no marks match" in out
 
 
-def test_suggest_follows_the_file_that_holds_the_section(site):
-    git(site, "init", "-q")
-    git(site, "add", ".")
-    git(
-        site,
-        "-c",
-        "user.name=A. Writer",
-        "-c",
-        "user.email=writer@example.invalid",
-        "commit",
-        "-qm",
-        "Specify the kettle post",
-    )
-    commits, reason = trail._commits("notes-on-a-kettle/thesis")
-    assert reason is None or not reason
-    assert [c[2] for c in commits] == ["Specify the kettle post"]
-    assert trail._commits("no-such-section") == (
-        [],
-        "'#no-such-section' is in no spec file",
-    )
-
-
 def test_a_trail_may_follow_post_specs_alone(tmp_path):
     settings = {
         "manuscript": {

@@ -736,14 +736,6 @@ def spec_slugs(docs: Path | None = None) -> set[str]:
     return {s.slug for s in spec_sections(docs) if s.slug}
 
 
-def spec_file_of(slug: str, docs: Path | None = None) -> Path | None:
-    """The spec file whose section is anchored ``slug``."""
-    for s in spec_sections(docs):
-        if s.slug == slug:
-            return s.path
-    return None
-
-
 def default_roots(docs: Path | None = None) -> list[Path]:
     """What `scan` reads by default: the manuscript's own files."""
     return units.harvest(docs)

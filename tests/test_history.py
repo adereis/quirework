@@ -9,7 +9,7 @@ import subprocess
 
 import pytest
 
-from quirework.manuscript import history, specdiff, trail
+from quirework.manuscript import history, specdiff
 from quirework.project import Project, project_scope
 
 SITE = {
@@ -139,17 +139,7 @@ def test_each_revision_is_read_through_its_own_configuration(site):
     _, revs = site
     assert history.spec_at(revs["written"]).files == (("notes/claims.md", None),)
     assert history.spec_at(revs["split"]).how == "configuration"
-    where = history.locate("horn", revs["moved"])
-    assert (where.path, where.first) == ("spec/claims.md", 7)
-
-
-def test_the_trail_follows_a_section_across_the_move_and_the_split(site):
-    commits, reason = trail._commits("flash")
-    assert reason is None
-    # The move and the split carried the lamp unchanged, so neither is a lead.
-    assert [c[2] for c in commits] == ["Write the claims", "Sharpen the lamp"]
-    commits, _ = trail._commits("horn")
-    assert [c[2] for c in commits] == ["Write the claims", "Sharpen the horn"]
+    assert history.spec_at(revs["moved"]).files == (("spec/claims.md", None),)
 
 
 def test_a_renamed_setting_in_an_old_revision_is_read_under_its_new_name(tmp_path):
@@ -218,10 +208,9 @@ def test_a_file_nothing_places_stops_the_read_and_is_named(tmp_path, capsys):
     assert "no moved path places it there" in capsys.readouterr().err
 
 
-def test_one_section_is_followed_past_a_file_created_later(tmp_path):
+def test_a_file_created_later_leaves_an_unconfigured_revision_unplaced(tmp_path):
     """A revision with no configuration cannot place a spec file created
-    after it, so its whole spec is unplaced; a section of an older file is
-    still found, because only its own file needs placing."""
+    after it, so its spec is unplaced, and the file is named."""
     _, first, project = _unconfigured(tmp_path, {"notes/claims.md": "spec/claims.md"})
     root = project.root
     _commit(
@@ -235,7 +224,3 @@ def test_one_section_is_followed_past_a_file_created_later(tmp_path):
     with project_scope(Project.from_settings(root, {"manuscript": settings})):
         with pytest.raises(history.Unplaced, match="spec/keeper.md"):
             history.spec_at(first)
-        assert history.locate("flash", first).path == "notes/claims.md"
-        commits, reason = trail._commits("flash")
-        assert reason is None
-        assert [c[2] for c in commits] == ["Write the claims"]

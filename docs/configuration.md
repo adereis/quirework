@@ -149,14 +149,6 @@ off: no command reads or writes one, and the primer shows no counts. The
 [authoring guide](authoring.md#the-specs-trail) says what a breadcrumb
 holds and when one is added.
 
-`manuscript.spec_trail_leads` names the directory of the backfill
-ledger: what cheap readers flagged in each session, and what the ruling
-reader rejected. It requires `manuscript.spec_trail`, and is created on
-first use. Keep it with the private material, since its reasons
-paraphrase the corpus. The packets a backfill plan writes hold corpus
-text, so they go outside the checkout or under `build/`, like run
-records.
-
 `project.scratchpad` and `project.private` document the two
 non-publishing spaces. Session capture also skips any session whose
 recorded working directory is inside `project.scratchpad`, so workshop
@@ -312,15 +304,7 @@ what that unit touches: its own spec whole, and the shared sections it
 binds.
 
 One trail serves the whole register, because breadcrumbs are kept by a
-section's full name. `spec trail why-the-lamp-turns/thesis` reads one,
-and `spec trail suggest` follows the history of whichever file holds the
-section. Where the section came into that file by a move, the history
-goes on in the file the commit before kept it in, found through that
-commit's configuration, and the commit that only moved it is no lead.
-Where that configuration cannot be read, only the file holding the
-section today needs a place in the moved paths, so a spec file created
-later does not cut the history short; a history that still cannot be
-placed ends with the reason beside the commits already found.
+section's full name. `spec trail why-the-lamp-turns/thesis` reads one.
 
 ###### Related work
 
@@ -1223,8 +1207,7 @@ and `coldread status` names the capture that reads it. It decides this
 among one run's sources, so a session stays in a run whose question its
 copy is not asked. No render changes, so no cached report is read again.
 Search, `show`, the catalog and the trail still read each capture whole,
-as files of the corpus; the trail's backfill notes a turn captured
-twice.
+as files of the corpus.
 
 Recent Claude Code releases record on each assistant turn the reasoning
 effort it asked for, and Codex records it on each turn's context. The
@@ -1251,14 +1234,14 @@ book, one file per round. `publish kindle notes` writes the highlights
 and notes on your own Kindle copies there too, one file per export,
 holding only the marks no earlier export of that copy held. Declared,
 each round also reads as a session of your turns, one per mark, named
-`redpen-` and its file name, so `show`, the trail and its backfill reach
-words you typed on the page as well as in a conversation. Search, its
-semantic index and `provenance input` read only your own words in a
-mark: a note, a review-notes block you rewrote, text you inserted in a
-tracked edit, and never the book text a mark quotes or highlights. A
-round records the day of each mark and no time of day, so a breadcrumb
-names the mark by its number. Nothing joins by default: the archive is
-private, and an undeclared one stays out.
+`redpen-` and its file name, so `show` and the trail reach words you
+typed on the page as well as in a conversation. Search, its semantic
+index and `provenance input` read only your own words in a mark: a note,
+a review-notes block you rewrote, text you inserted in a tracked edit,
+and never the book text a mark quotes or highlights. A round records the
+day of each mark and no time of day, so a breadcrumb names the mark by
+its number. Nothing joins by default: the archive is private, and an
+undeclared one stays out.
 
 `publish.reader_notes` names where `publish kindle notes` keeps the
 highlights and notes made on a copy for anyone but you, as
@@ -1287,13 +1270,12 @@ verbatim, such as a comment carried onto a later sheet, and each must
 occur there. Declared, each round reads as a session named `rulings-`
 and its file name, one author turn per item with what the sheet
 presented as the text it answered, and your notes as a last turn. So
-`show`, the trail and its backfill reach your rulings as they reach your
-marks. The sheet records one time for the whole ruling, so a breadcrumb
-names an item by its turn number; the round takes its place in date
-order by the day it was ruled. Text is kept as you wrote it, except that
-line endings become `\n` and space ending a line is dropped, so a
-project that formats its Markdown leaves the file alone. Nothing joins
-by default.
+`show` and the trail reach your rulings as they reach your marks. The
+sheet records one time for the whole ruling, so a breadcrumb names an
+item by its turn number; the round takes its place in date order by the
+day it was ruled. Text is kept as you wrote it, except that line endings
+become `\n` and space ending a line is dropped, so a project that
+formats its Markdown leaves the file alone. Nothing joins by default.
 
 Declared, a ruling also counts as your input wherever the corpus counts
 it. Keyword and semantic search and `provenance input` read your
@@ -1667,14 +1649,13 @@ and visual choices out of Quirework's implementation:
   project root, and a path ending in `/` names a directory and
   everything below it. A file split into a directory maps to the
   directory. Every command that reads an earlier revision (`spec diff`,
-  `spec trail suggest`, `spec notes --check --since`,
-  `text tells --since`, the Kindle notes' anchoring and the trail
-  backfill) reads it only for a revision whose own configuration cannot
-  be read, so a project that has always had one needs no entry. There, a
-  whole register a path cannot be placed for stops with an error naming
-  it, and a single file the map does not place is read as one that
-  revision did not have yet, with a note naming the file, since an
-  unrecorded move would read the same way:
+  `spec notes --check --since`, `text tells --since` and the Kindle
+  notes' anchoring) reads it only for a revision whose own configuration
+  cannot be read, so a project that has always had one needs no entry.
+  There, a whole register a path cannot be placed for stops with an
+  error naming it, and a single file the map does not place is read as
+  one that revision did not have yet, with a note naming the file, since
+  an unrecorded move would read the same way:
 
   ```toml
   [moved_paths]
@@ -2161,7 +2142,7 @@ names.
 | Schema 1 | Schema 2 |
 |---|---|
 | `book.source`, `book.chapters`, `book.quarto` | `manuscript.*` |
-| `book.spec`, `book.spec_trail`, `book.spec_trail_leads` | `manuscript.*` |
+| `book.spec`, `book.spec_trail` | `manuscript.*` |
 | `book.review_notes` | `manuscript.*` |
 | `book.references` | `manuscript.related_work`, with `related_work_shape = "prose"` |
 | `book.companion_dirs` | `manuscript.supplements`, one table per directory with a `path` and a `role` |
@@ -2192,7 +2173,7 @@ a site's post is no chapter and a site is no book:
 |---|---|---|
 | `@ch(slug)` | `@unit(slug)` | marks, spec, supplement entries |
 | scope `book` | scope `work` | instruments, panels, run plans |
-| `--scope book` | `--scope work` | `provenance metrics`, `provenance coldread`, `spec trail backfill plan` |
+| `--scope book` | `--scope work` | `provenance metrics`, `provenance coldread` |
 
 Saved evidence keeps its words. A prepared run keeps the scope it was
 prepared with, and a cold-read report cached under the corpus scope
@@ -2212,6 +2193,7 @@ project that needs one can stay on it.
 | Feature | Commands | Settings |
 |---|---|---|
 | Derived editions | `publish variant`, `publish build --edition` and `--no-editions`, the mark `@omit` | `publish.variants`, `publish.variant_policy` |
+| Trail backfill and leads | `spec trail backfill`, `spec trail suggest` and its `--diff`, `spec trail SLUG --leads` | `manuscript.spec_trail_leads` |
 
 A project that retells its work for another reader can keep that version
 as a project of its own, with its own `quirework.toml`, spec included if
@@ -2230,3 +2212,8 @@ place of `editions`:
 [text]
 modes = [["editions/*/_raw/**", "skip"]]
 ```
+
+A section written before its project kept a trail is filled in by hand:
+`quirework provenance search` finds the turns that shaped it, and
+`quirework spec trail add` writes the breadcrumb. The ledger a backfill
+kept stays where it is, and nothing reads or renames it now.

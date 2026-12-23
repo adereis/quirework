@@ -5,7 +5,7 @@ import json
 import pytest
 
 from conftest import corpus_settings
-from quirework.manuscript import backfill, trail
+from quirework.manuscript import trail
 from quirework.project import ConfigurationError, Project, project_scope
 from quirework.provenance import rulings, show
 from quirework.text import mdwrap
@@ -230,7 +230,7 @@ def test_rulings_join_only_by_the_projects_own_setting(tmp_path):
 
 
 # --------------------------------------------------------------------------- #
-# the trail and its backfill
+# the trail
 # --------------------------------------------------------------------------- #
 def _trail_book(tmp_path):
     base = _book(tmp_path)
@@ -271,18 +271,6 @@ def test_a_breadcrumb_can_point_at_a_ruling(tmp_path, monkeypatch):
                 session="rulings-round-two",
                 at="2031-05-07T14:08:57Z",
             )
-
-
-def test_a_ruling_packet_says_which_words_are_the_authors(tmp_path, monkeypatch):
-    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex-home"))
-    with project_scope(_trail_book(tmp_path)):
-        sid, family, path, _ = trail.Corpus().session("rulings-round-two")
-        text = backfill.packet(sid, family, path)
-    assert "rulings · started 2031-05-07 · 4 author turn(s)" in text
-    flat = " ".join(text.split())
-    assert "It is a review sheet's ruling" in flat
-    assert "Only a comment after it, and the closing notes, are the author's" in flat
-    assert "Two wordings for the cooling line." in text
 
 
 # --------------------------------------------------------------------------- #

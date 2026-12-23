@@ -240,6 +240,7 @@ REMOVED: dict[str, tuple[str, ...]] = {
         "publish.targets.*.variants",
         "publish.targets.*.variant_policy",
     ),
+    "trail backfill": ("manuscript.spec_trail_leads",),
 }
 
 
@@ -894,19 +895,6 @@ class Project:
                 if trail.is_dir():
                     raise ConfigurationError(
                         f"manuscript.spec_trail names a directory, not a file: {trail}"
-                    )
-            if self.get("manuscript.spec_trail_leads") is not None:
-                # The backfill ledger holds leads for the trail's sections, so it
-                # means nothing without a trail. Its directory is made on first use.
-                if self.get("manuscript.spec_trail") is None:
-                    raise ConfigurationError(
-                        "manuscript.spec_trail_leads keeps leads for a spec trail; "
-                        "configure manuscript.spec_trail too, or remove it"
-                    )
-                leads = self.path("manuscript.spec_trail_leads")
-                if leads.exists() and not leads.is_dir():
-                    raise ConfigurationError(
-                        f"manuscript.spec_trail_leads names a file, not a directory: {leads}"
                     )
         elif component == "publish":
             # A publisher renders the manuscript, so it needs everything the

@@ -79,7 +79,6 @@ SETTINGS: tuple[str, ...] = (
             "spec_summary_opening_words",
             "spec_summary_words",
             "spec_trail",
-            "spec_trail_leads",
             "supplement_anchors",
             "supplements",
             "unit_name",

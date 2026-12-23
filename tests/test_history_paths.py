@@ -10,7 +10,7 @@ import subprocess
 
 import pytest
 
-from quirework.manuscript import backfill, history
+from quirework.manuscript import history
 from quirework.project import Project, project_scope
 from quirework.publish import kindle
 from quirework.text import tells
@@ -128,12 +128,6 @@ def test_kindle_reads_the_copy_s_chapters_where_its_commit_kept_them(book):
     root, first = book
     files = kindle._files_at(first, root / "book" / "chapters")
     assert [name for name, _ in files] == ["drafts/chapters/lamp.qmd"]
-
-
-def test_the_backfill_reads_the_book_of_a_round_s_revision(book):
-    root, first = book
-    held = backfill._book_at(str(root), first)
-    assert held is not None and "one white flash" in held
 
 
 def test_a_standing_tell_in_a_moved_file_is_not_new(book):

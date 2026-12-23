@@ -379,8 +379,8 @@ _READERS = {
 # --------------------------------------------------------------------------- #
 # A round archived by `publish redpen archive` is not a conversation, but every
 # mark in it is the author's own words, typed on the page. It is read as a
-# session of author turns so the tools that follow the author's words (the
-# trail, its backfill) can reach them. The marks channel holds each comment,
+# session of author turns so the tools that follow the author's words (search,
+# the trail) can reach them. The marks channel holds each comment,
 # tracked edit and review-notes edit as a blank-line-separated entry; the
 # verbatim channel after it repeats the review-notes blocks and is not read.
 _REDPEN_MARKS = re.compile(r"^## MARKS\b.*$", re.M)
