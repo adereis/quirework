@@ -1606,8 +1606,8 @@ _SEAT_DIR: Path | None = None
 def seat_dir() -> Path:
     """A fresh, empty run dir for a tools-off seat, made once per process.
 
-    The tooled paths (`coldread analyze`, `variant build`) pipe the artifact in
-    on stdin and run with every tool off, so their seat never needs to read
+    A tooled path (`coldread analyze`) pipes the artifact in
+    on stdin and runs with every tool off, so its seat never needs to read
     anything -- but they used to run with ``cwd=~/tmp``, which is the *shared*
     scratch every other seat writes into. An empty private dir costs nothing
     and removes the one thing a tools-off seat could still be pointed at if it

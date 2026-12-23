@@ -2,10 +2,10 @@
 
 This is the path from an empty directory to a book an AI companion can
 work on without keeping the whole project in one conversation. The
-finished project separates its spec, canon prose, variants, companion
-documents, scratchpad, and private material. The last part walks a site
-of posts through the same layers. Every command below was run against a
-throwaway project. Nothing here is specific to a particular book.
+finished project separates its spec, canon prose, companion documents,
+scratchpad, and private material. The last part walks a site of posts
+through the same layers. Every command below was run against a throwaway
+project. Nothing here is specific to a particular book.
 
 You can follow this guide at a terminal. The expected use is to open the
 book project in Claude Code or Codex and let that companion operate the
@@ -49,7 +49,6 @@ without the ones below it.
 | Marks | per-chapter sidecars of `@`-annotations, including which spec section a chapter expresses | `spec notes`, `spec notes bind` |
 | Supplements | reader-facing collections beside the work, tests that apply the spec or expressions that tell it | `spec notes --check`, `spec notes --coverage` |
 | Related work | a register of the work this one is placed against, cited by slug from the marks | `spec related-work` |
-| Variants | derived editions whose master remains the canon | `publish variant` |
 | Figures | the book's illustration set, materialized into the build | `publish figures` |
 | Scratchpad | disposable working material with no authority | project policy |
 | Private material | ignored sources and records that must not publish | project policy |
@@ -83,7 +82,6 @@ noncanonical_roots = ["scratchpad"]
 
 [publish]
 build = "build"
-variants = "variants"
 ```
 
 Quarto owns reading order and publication settings. `manuscript.quarto`
@@ -276,12 +274,12 @@ work states it in another. List them, in the order they are read:
 spec = ["spec/claims.md", "spec/house.md"]
 ```
 
-The files are one register. A binding, an `@omit`, a supplement
-citation, the trail and `spec rename` reach a section in either file by
-its anchor, and an anchor is unique across all of them, so moving a
-section from one file to the other keeps its name, its bindings and its
-trail. The primer lists each file under its own heading. A single path
-is the same register with one file in it.
+The files are one register. A binding, a supplement citation, the trail
+and `spec rename` reach a section in either file by its anchor, and an
+anchor is unique across all of them, so moving a section from one file
+to the other keeps its name, its bindings and its trail. The primer
+lists each file under its own heading. A single path is the same
+register with one file in it.
 
 Not every file need be published. A project that publishes its claims
 and keeps its house rules to itself says which files a reader can see:
@@ -329,18 +327,17 @@ rendered into the book.
 A slug is a name, and a section can outgrow it: reverse what a section
 says and its slug may now say the opposite. The slug is written in the
 spec's heading, in its links and in its bare `#slug` references, in
-every sidecar that binds the section or names it in a mark's body, a
-derived edition's included, in an edition's `@omit` marks, in supplement
-citations and the related-work register's, in the trail's heading and in
-the backfill ledger, so renaming it by hand means finding all of them.
-`quirework spec rename OLD NEW` renames it in every one, and refuses
-before writing anything if it cannot: a new name already in use, an
-anchor that is not one, a unit's own section moved to another unit. A
-reference resolves where it is written, as a binding does, so a unit's
-own spec that names its section bare keeps naming it bare. Code spans,
-comments and fenced blocks in the spec hold examples, which the checks
-do not read as references, and the rename leaves them alone. `--dry-run`
-lists the files it would change.
+every sidecar that binds the section or names it in a mark's body, in
+supplement citations and the related-work register's, in the trail's
+heading and in the backfill ledger, so renaming it by hand means finding
+all of them. `quirework spec rename OLD NEW` renames it in every one,
+and refuses before writing anything if it cannot: a new name already in
+use, an anchor that is not one, a unit's own section moved to another
+unit. A reference resolves where it is written, as a binding does, so a
+unit's own spec that names its section bare keeps naming it bare. Code
+spans, comments and fenced blocks in the spec hold examples, which the
+checks do not read as references, and the rename leaves them alone.
+`--dry-run` lists the files it would change.
 
 `quirework spec notes --primer` prints the spec's sections first, then
 the marks in reading order. That is the one command to run at the start
@@ -921,9 +918,6 @@ conventional ones:
 - `@todo`: open work.
 - `@figure(name)`: a note about a plate.
 - `@see(slug)`: a pointer into book-wide review notes.
-- `@omit(slug)`: in a derived edition's sidecar only, a spec section the
-  edition leaves out, and the reason, as its body (see Derived editions
-  below).
 - `@count(phrase)`: a spelled-out chapter count in this chapter that
   counts something else. `spec units --check` warns when a phrase such
   as "twelve chapters" differs from the book's own count, since an
@@ -1199,112 +1193,7 @@ optional fields are read only by a self-driven read, which the
 writes for each chapter, and `orientation_ask`, an ask the seat reads
 before the book.
 
-## 6. Derived editions
-
-A derived edition retells the book for another reader or in another
-form: a memo for a manager, a version for young readers, the book as
-poems. The canon stays the master. An edition is made from it and never
-feeds back into it.
-
-Each kind of edition is a procedure, `variant-KIND.md`, beside a shared
-`variant-common.md` that says what every edition keeps. Both carry a
-`## Blind-draft brief` section, which is the text the drafters are
-handed: the shared one holds the voice rules, the kind's own describes
-its reader. `quirework publish variant` lists the kinds and
-`publish variant KIND` prints one's procedure.
-
-`quirework publish variant build KIND` fetches blind drafts into
-`variants/KIND/_raw/`, one per chapter. Each drafter reads the whole
-book with every mark stripped, in a seat of a run with no tools and no
-project files around it, so it retells the book as an outside reader
-would. Any harness the run engine drives can draft. The variant policy
-says which, for every kind or for one:
-
-```toml
-# config/variant-policy.toml, named by publish.variant_policy
-default_model = "opus"
-default_effort = "high"
-
-[kinds.poems]
-harness = "codex"
-model = "gpt-sol"
-```
-
-An edition that is one piece rather than a book, such as a memo, is
-drafted whole. `shape = "document"` in its kind's table gives it one
-seat, which reads the book and retells all of it as a single document
-with `##` sections, into `_raw/document.md`. Its brief then describes
-the whole document's reader and form, not a chapter's.
-
-An edition drafted by chapter may have no place for some of the book's
-pages, as a retelling for young readers has none for a back cover.
-`omit = ["back-cover"]` in its kind's table names them by file name, and
-a build then drafts none of them and says so. A name that matches no
-chapter is refused.
-
-`--harness`, `--model` and `--effort` override the policy for one build.
-The plan and its record stay in the project's private state, outside the
-checkout. Each draft comes in with an entry in `_raw/receipts.json`: the
-harness, the model asked for and the model that answered, the effort,
-the price where the harness reports one, and the run and seat it came
-from. A seat that has not answered, or that carries a warning, stays out
-of `_raw/`, and the build prints the commands that reconcile its run and
-import what it then finishes, `publish variant import KIND RECORD`.
-`--plan-only` writes the plan and prints those commands without starting
-it, and `--only` redrafts the chapters it names, leaving every other
-draft and receipt as it was.
-
-The drafts are what a model wrote, so `text wrap` never reflows them.
-The edition is composed from them by the procedure: each draft read
-against the spec, then the documents written beside them with a
-`_quarto.yml` of the edition's own. A book-shaped edition lists its
-chapters as the book does. An edition that is one document is a plain
-Quarto project:
-
-```yaml
-project:
-  type: default
-  render:
-    - memo.qmd
-format:
-  html: default
-  typst: default
-```
-
-A composed edition answers to the same spec as the canon. Each of its
-documents may keep a marks sidecar, `_marks/STEM.md` beside it, whose
-headings mirror the document's as a chapter's sidecar does. `@bind`
-names a section the document carries, and `@omit` a section the edition
-leaves out, with the reason:
-
-```markdown
-## Why the kettle matters
-
-<!-- @bind(kettle-signal) -->
-<!-- @omit(cooling-asymmetry) A memo to the buyer has no room for the physics. -->
-```
-
-`spec notes bind --slug kettle-signal` then lists the chapter and every
-edition that carries the commitment, so changing it tells you every
-artifact that has to change with it. An edition's unit is named
-`KIND/STEM`, so an edition's `opening` is never taken for the canon's,
-and a trail or a backfill menu only ever hears of the canon.
-`spec notes --check` holds an edition's sidecars to the chapter rules,
-refuses an `@omit` with no reason or outside an edition, and lists as an
-advisory each section the canon binds that an edition neither binds nor
-omits.
-
-Once an edition has its `_quarto.yml`, `publish build` renders it after
-the book, through the same three stages, into
-`build/variants/KIND/book/_site/`, in the formats it declares. Quarto
-never runs in the edition's directory, so nothing collects there to be
-ignored. `--edition KIND` renders that edition alone and `--no-editions`
-the book alone. An edition keeps its documents at its top level, beside
-its `_quarto.yml`, and embeds a figure as a chapter does, as
-`illustrations/NAME.svg`. The figure comes from the book's own gallery,
-so the same source draws it in every edition that shows it.
-
-## 7. Checks of your own
+## 6. Checks of your own
 
 `checks.command` names a function in the project's package, and
 `quirework dev check` runs it. That is where a book's own rules live:
@@ -1315,13 +1204,12 @@ also checks that `quirework text wrap` would change no Markdown file, so
 wrapping a chapter to fit one edit never reflows the rest of it. The
 wrapper leaves a saved run record alone only when `runs.evidence_roots`
 names its directory, so declare where a room or a review keeps its
-records before you wrap anything the check names. An edition's blind
-drafts need no declaration. `text.modes` maps paths to formatting modes,
-so a project can wrap its guides at 72 columns and keep its chapters one
-sentence per line; `text.classifier` selects a function instead, for a
-rule a glob cannot say.
+records before you wrap anything the check names. `text.modes` maps
+paths to formatting modes, so a project can wrap its guides at 72
+columns and keep its chapters one sentence per line; `text.classifier`
+selects a function instead, for a rule a glob cannot say.
 
-## 8. A site instead of a book
+## 7. A site instead of a book
 
 A site of long-lived posts, such as a blog built by Hugo, adopts the
 same layers with three differences. Its units are pages rather than
@@ -1404,9 +1292,9 @@ this part.
 ## Where to go next
 
 - [examples/side-quest](../examples/side-quest): a complete book that
-  followed this guide, with every layer above adopted, three derived
-  editions among them, and the sessions it was written in. Read its
-  `quirework.toml` beside this page, and its published editions at
+  followed this guide, with every layer above adopted, and the sessions
+  it was written in. Read its `quirework.toml` beside this page, and the
+  published book at
   [quirework.com/examples](https://quirework.com/examples/). AI wrote it
   to test the tool, and no person reviewed its prose, so read it for the
   layers, not the writing.

@@ -2,10 +2,10 @@
 
 `publish.backend` names it. `quarto`, the default, stages a book and renders
 its four editions, and every other `publish` command (figures, fonts, red-pen
-copies, reader packets, derived editions, comparisons) is built on that
-staging. `hugo` builds a site with the project's own Hugo configuration and
-offers `publish build` alone: a site's figures, templates and deploy belong to
-the site, and Quirework does not second-guess them.
+copies, reader packets, comparisons) is built on that staging. `hugo` builds a
+site with the project's own Hugo configuration and offers `publish build`
+alone: a site's figures, templates and deploy belong to the site, and Quirework
+does not second-guess them.
 
 A project can select a backend of its own as an installed extension,
 `module:function`, where the function returns a `Backend`. It offers

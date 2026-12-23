@@ -14,7 +14,6 @@ Convention (one tag per comment; the parenthetical and body are optional):
     <!-- @bind(kettle-signal) -->
     <!-- @todo      make the kettle example concrete -->
     <!-- @variant(audio)  describe the signal for the audio edition -->
-    <!-- @omit(kettle-signal)  a derived edition's reason to leave a section out -->
     <!-- @ref       source:field-notes -- the interview that seeded this -->
     <!-- @see(em-dashes)  the long dialogue here is the worst offender -->
 
@@ -36,7 +35,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from quirework.core import frontmatter
-from quirework.manuscript import editions, formats, manifest, units
+from quirework.manuscript import formats, manifest, units
 from quirework.project import ConfigurationError, current_project
 
 # <!-- @kind(args)  body --> , possibly multi-line.
@@ -148,7 +147,6 @@ _LINE_PIN = re.compile(
 # by a supplement entry's `Anchors:` joins. Semantic prose cites the spec as `#slug`.
 _BIND_REF = re.compile(r"@bind\(([\w-]+(?:/[\w-]+)?)\)")
 _BIND_TOKEN = re.compile(r"@bind\(([^)]*)\)")
-_OMIT_TOKEN = re.compile(r"@omit\(([^)]*)\)")
 # A semantic citation of the spec section itself. Exclude Pandoc
 # ``{#anchor}`` attributes; those name document locations, not commitments.
 _SPEC_REF = re.compile(r"(?<![\w{/])#([A-Za-z][\w-]*(?:/[A-Za-z][\w-]*)?)\b")
@@ -401,7 +399,6 @@ KIND_DESCRIPTIONS = {
     "ref": "a pointer to unpublished material: a conversation, a note, a commit, a file",
     "cite": "a citation of published work; @cite(slug) names one in the related work",
     "see": "pointer to a work-wide review note",
-    "omit": "a spec section a derived edition leaves out, and why",
 }
 
 # Other names a kind answers to on the command line. A harness that guards a
@@ -748,14 +745,13 @@ def spec_file_of(slug: str, docs: Path | None = None) -> Path | None:
 
 
 def default_roots(docs: Path | None = None) -> list[Path]:
-    """What `scan` reads by default: the manuscript's own files, then every
-    derived edition's marks sidecars."""
-    return [*units.harvest(docs), *editions.sidecars()]
+    """What `scan` reads by default: the manuscript's own files."""
+    return units.harvest(docs)
 
 
 def mark_files(paths: list[Path] | None = None) -> list[Path]:
     """Every file `scan` reads marks from, below the given paths or the
-    manuscript's own and its editions'."""
+    manuscript's own."""
     out: list[Path] = []
     for root in paths or default_roots():
         root = Path(root)
@@ -774,25 +770,17 @@ def mark_files(paths: list[Path] | None = None) -> list[Path]:
 
 
 def scan(paths: list[Path] | None = None) -> list[Annotation]:
-    """Harvest annotations below the given paths or the manuscript's own files.
-
-    An edition's sidecar is attributed to the edition's document beside it,
-    whatever the manuscript's own format pairs its sidecars by.
-    """
+    """Harvest annotations below the given paths or the manuscript's own files."""
     annos: list[Annotation] = []
     for f in mark_files(paths):
-        prose = editions.prose_for(f) if editions.is_sidecar(f) else _chapter_for(f)
+        prose = _chapter_for(f)
         annos.extend(scan_text(f.read_text(), _rel(prose), _rel(f)))
     return annos
 
 
 def unit_name(a: Annotation) -> str:
-    """The unit a mark belongs to: an edition's `KIND/STEM`, or the canon's slug.
-
-    It is also the unit a bare spec name is resolved for. No section is named
-    `KIND/STEM/anchor`, so an edition's marks name sections in full.
-    """
-    return editions.unit_of(a.file) or units.slug_of(a.file)
+    """The unit a mark belongs to, and the one a bare spec name is resolved for."""
+    return units.slug_of(a.file)
 
 
 def _reading_order() -> dict[str, int]:
@@ -1130,9 +1118,7 @@ def chapter_bindings(docs: Path | None = None) -> dict[str, set[str]]:
     sections = spec_sections(docs) if own else []
     known = {x.slug for x in sections if x.slug}
     for a in scan(roots):
-        # An edition retells the canon and is no chapter of it: its bindings
-        # are `edition_bindings`.
-        if a.kind == "bind" and a.args and not editions.unit_of(a.file):
+        if a.kind == "bind" and a.args:
             unit = units.slug_of(a.file)
             out.setdefault(unit, set()).add(resolve(a.args[0], unit, known))
     if own:
@@ -1141,32 +1127,6 @@ def chapter_bindings(docs: Path | None = None) -> dict[str, set[str]]:
             owner = spec_owner(s.path)
             if owner in present and s.slug:
                 out.setdefault(owner, set()).add(s.slug)
-    return out
-
-
-def edition_bindings() -> dict[str, dict[str, set[str]]]:
-    """edition kind -> {"bind": what it carries, "omit": what it leaves out}.
-
-    Each is a set of spec sections, gathered over every document of the
-    edition. A section that is both bound and omitted is in both, which the
-    check reports.
-    """
-    try:
-        known = spec_slugs()
-    except ConfigurationError:
-        known = set()
-    out: dict[str, dict[str, set[str]]] = {}
-    sidecars = editions.sidecars()
-    # An empty list would scan the default roots, the whole manuscript.
-    for a in scan(sidecars) if sidecars else []:
-        if a.kind not in ("bind", "omit") or len(a.args) != 1:
-            continue
-        unit = editions.unit_of(a.file)
-        if unit is None:
-            continue
-        kind = unit.split("/", 1)[0]
-        slots = out.setdefault(kind, {"bind": set(), "omit": set()})
-        slots[a.kind].add(resolve(a.args[0], unit, known))
     return out
 
 
@@ -1419,12 +1379,10 @@ def supplement_check(
 
 def _findings(docs: Path) -> tuple[list[str], list[tuple[str, list[str]]]]:
     """Lint the split-metadata layout; replaces physical co-location as the
-    drift guard. Fifteen hard invariants (any failure → exit 1):
+    drift guard. These invariants are hard (any failure → exit 1):
 
-      1. no prose file carries an @-mark (marks live in sidecars), a derived
-         edition's documents included;
-      2. every sidecar belongs to a unit on disk (no orphan sidecar), and an
-         edition's sidecar to a document of that edition;
+      1. no prose file carries an @-mark (marks live in sidecars);
+      2. every sidecar belongs to a unit on disk (no orphan sidecar);
       3. every heading in a sidecar resolves to a real heading/anchor in its
          unit (the mirror can never drift from the prose it indexes);
       4. the spec's level-2 sections each carry an {#slug} anchor,
@@ -1463,27 +1421,24 @@ def _findings(docs: Path) -> tuple[list[str], list[tuple[str, list[str]]]]:
          work's facts read and each of its links carries a stance the project
          declares, once per section; no mark uses a kind a release renamed
          (`RENAMED_KINDS`).
-     13. every @omit sits in a derived edition's sidecar, names one spec
-         section, and gives its reason; no edition both binds and omits one.
-     14. every section reference written in a spec file (`#slug`, or a
+     13. every section reference written in a spec file (`#slug`, or a
          `](#slug)` link), and every `#slug` the related-work register cites
          in a code span, names a spec section. Where `manuscript.spec_public`
          publishes only some spec files, a reference in a published file,
          every citation in a supplement entry, and every citation in a
          related-work register published beside the spec
          (`manuscript.related_work_public`), names a published section.
-     15. a spec manifest lists each section file that exists beside it, each
+     14. a spec manifest lists each section file that exists beside it, each
          holding the one section its file name anchors, and no other.
-     16. where `manuscript.spec_index` or `manuscript.spec_digest` is set,
+     15. where `manuscript.spec_index` or `manuscript.spec_digest` is set,
          each index file and the digest it names is what `spec index --write`
          would write now.
-     17. where `manuscript.related_work_index` is set, the listing file it
+     16. where `manuscript.related_work_index` is set, the listing file it
          names is what `spec related-work --write` would write now.
-     18. where `manuscript.spec_summary_label` is set, no section's summary
+     17. where `manuscript.spec_summary_label` is set, no section's summary
          cites a spec section, and no label stands with no summary after it.
 
-    Plus seven advisories, printed but never fatal. The seventh names each
-    section the canon binds that a composed edition neither binds nor omits.
+    Plus the advisories below, printed but never fatal.
     Where summaries are labeled, two more: each summary longer than
     `manuscript.spec_summary_words`, and one line counting the published
     sections that have none yet; and a third where
@@ -1507,8 +1462,8 @@ def _findings(docs: Path) -> tuple[list[str], list[tuple[str, list[str]]]]:
 
     And block-surfaced marks (`BLOCK_KINDS`) written in the AI register, detected
     by a run of three or more consecutive all-caps words — contract shorthand
-    that human-facing prose never uses. These three kinds are what the author
-    reads in the review .docx, so such a body is miscast: it is almost always a
+    that human-facing prose never uses. These kinds are written for the author
+    to read, so such a body is miscast: it is almost always a
     preservation contract or a decision
     record filed as authorial voice. Advisory rather than fatal because the
     register is a judgment call and the fix is a recast, not a mechanical edit.
@@ -1548,27 +1503,10 @@ def _findings(docs: Path) -> tuple[list[str], list[tuple[str, list[str]]]]:
                 f"move it to {where}"
             )
 
-    for kind in editions.composed():
-        try:
-            prose_files = editions.documents(kind)
-        except ValueError as exc:
-            problems.append(f"{_rel(editions.root() / kind)}: {exc}")
-            continue
-        for prose in prose_files:
-            text = mask_fences(prose.read_text())
-            for m in _ANNO.finditer(text):
-                ln = text.count("\n", 0, m.start()) + 1
-                home = prose.parent / units.MARKS_DIR / f"{prose.stem}.md"
-                problems.append(
-                    f"{_rel(prose)}:{ln}: @{m.group(1).lower()} mark left in prose — "
-                    f"move it to {_rel(home)}"
-                )
-
     # 2. no orphan sidecars; 3. mirror integrity.
     paired = [
         (side, units.prose_for_sidecar(side, docs)) for side in units.sidecars(docs)
     ]
-    paired += [(side, editions.prose_for(side)) for side in editions.sidecars()]
     for side, unit in paired:
         if unit is None or not unit.exists():
             named = _rel(unit) if unit is not None else f"'{units.sidecar_slug(side)}'"
@@ -1626,7 +1564,7 @@ def _findings(docs: Path) -> tuple[list[str], list[tuple[str, list[str]]]]:
             spec_seen[s.slug] = s
     spec = set(spec_seen)
 
-    # 14. a section reference written in a spec file names a section of the
+    # 13. a section reference written in a spec file names a section of the
     # register, as a binding does, and one written in a published spec file
     # names a published section, since its reader cannot open the others.
     public = public_spec_files(docs)
@@ -1655,7 +1593,7 @@ def _findings(docs: Path) -> tuple[list[str], list[tuple[str, list[str]]]]:
 
     problems += related_work.spec_citation_problems(docs, spec)
 
-    # 15. a spec kept as section files is the files its manifest lists, each
+    # 14. a spec kept as section files is the files its manifest lists, each
     # the one section its name says. A section file the manifest forgot would
     # otherwise drop out of the spec without a word.
     for found in spec_manifests(docs):
@@ -1664,7 +1602,7 @@ def _findings(docs: Path) -> tuple[list[str], list[tuple[str, list[str]]]]:
             for path, what in manifest.problems(found, _sections_of)
         ]
 
-    # 16. the generated index, where the project keeps one, is what the spec,
+    # 15. the generated index, where the project keeps one, is what the spec,
     # its supplements and its related work make it now. It is read by people
     # and tools that never open the sections, so a stale index misleads them
     # silently; it is regenerated, never edited. Only the project's tree, or a
@@ -1679,7 +1617,7 @@ def _findings(docs: Path) -> tuple[list[str], list[tuple[str, list[str]]]]:
             for fmt, path in specindex.stale_files(docs, docs.parent)
         ]
 
-    # 18. a summary, where the project labels them, says what its section
+    # 17. a summary, where the project labels them, says what its section
     # holds in its own words: it is read in the index and the digest, away
     # from the section, so a citation in it is refused, and so is a label
     # with no summary after it. Its length and the sections still without
@@ -1689,7 +1627,7 @@ def _findings(docs: Path) -> tuple[list[str], list[tuple[str, list[str]]]]:
     summary_problems, summary_groups = specsummary.findings(docs, spec)
     problems += summary_problems
 
-    # 17. the related work's listing file, where the project keeps one, is
+    # 16. the related work's listing file, where the project keeps one, is
     # what the records make now, for the reason the index is: it is read by
     # people who never open the records. Held to the same trees as the index.
     if (
@@ -1752,41 +1690,6 @@ def _findings(docs: Path) -> tuple[list[str], list[tuple[str, list[str]]]]:
             f"{_spec_name(docs)}. Every @bind names a spec section: "
             f"name the section the {units.noun()} expresses, or add it."
         )
-
-    # 13. @omit is an edition's reason to leave one spec section out: it
-    # belongs to an edition, names one section, and says why.
-    for a in annos:
-        if a.kind != "omit":
-            continue
-        at = f"{a.source or a.file}:{a.line}"
-        if not editions.unit_of(a.file):
-            problems.append(
-                f"{at}: @omit belongs to a derived edition's sidecar; the canon "
-                f"states what it carries by binding it"
-            )
-            continue
-        if len(a.args) != 1:
-            problems.append(
-                f"{at}: @omit takes exactly one slug (got {len(a.args)}), "
-                f"one mark per section left out"
-            )
-            continue
-        slug = resolve(a.args[0], unit_name(a), spec)
-        if slug not in spec:
-            problems.append(
-                f"{at}: @omit('{slug}') names no section of {_spec_name(docs)}"
-            )
-        if not a.body:
-            problems.append(
-                f"{at}: @omit('{slug}') gives no reason. Say why the edition "
-                f"leaves the section out, so a reader can tell a choice from a gap"
-            )
-    for kind, slots in sorted(edition_bindings().items()):
-        for slug in sorted(slots["bind"] & slots["omit"]):
-            problems.append(
-                f"{_rel(editions.root() / kind)}: binds and omits '{slug}'; an "
-                f"edition carries a section or leaves it out"
-            )
 
     # 6. @see resolves to a book-wide note.
     rn = _configured_book_file(docs, "manuscript.review_notes")
@@ -1885,28 +1788,6 @@ def _findings(docs: Path) -> tuple[list[str], list[tuple[str, list[str]]]]:
                 f"  {_rel(f)}"
                 for f in spec_files(docs)
                 if (owner := spec_owner(f)) is not None and owner not in present
-            ],
-        )
-    )
-
-    # An edition retells what the canon commits to. A section the canon binds
-    # that an edition neither binds nor omits is the gap a reader cannot tell
-    # from a choice, so it is named until the edition says which it is.
-    carried = edition_bindings()
-    canon = set().union(*chapter_bindings(docs).values())
-    groups.append(
-        (
-            "{n} section(s) the canon binds are neither bound nor omitted by an "
-            "edition; bind each where the edition carries it, or @omit it with "
-            "the reason",
-            [
-                f"  {_rel(editions.root() / kind)}: {slug}"
-                for kind in editions.composed()
-                for slug in sorted(
-                    canon
-                    - carried.get(kind, {}).get("bind", set())
-                    - carried.get(kind, {}).get("omit", set())
-                )
             ],
         )
     )

@@ -25,7 +25,7 @@ never by where the package happens to live.
 
 The website, [quirework.com](https://quirework.com), shows the tool at
 work: the spec and its trail, the procedures, and a fictional sample
-book you can read in every edition it was published in. AI wrote that
+book you can read in every format it was published in. AI wrote that
 book to test the tool, and no person reviewed its prose. Every deploy
 renders it again from the same commit of this repository.
 
@@ -112,15 +112,13 @@ refuses before writing anything if it cannot.
 The annotations live in a sidecar rather than in the prose, so the
 rendered text never carries them and reflowing a paragraph never
 disturbs them. A book keeps them beside each chapter, and a site keeps
-them outside the tree its generator renders. A derived edition's
-documents bind the same spec, so a commitment can be followed from the
-chapter that states it into every edition that retells it.
-`spec notes --check` gates the structure: a mark left in the prose, a
-sidecar that no longer mirrors its chapter, a binding that names a
-commitment the spec does not declare, a reading order that disagrees
-with the files on disk. `spec quotes` checks that a phrase quoted in
-metadata still exists in the work, and `--grep TERM` lists every
-quotation of a term you just retired from the prose.
+them outside the tree its generator renders. `spec notes --check` gates
+the structure: a mark left in the prose, a sidecar that no longer
+mirrors its chapter, a binding that names a commitment the spec does not
+declare, a reading order that disagrees with the files on disk.
+`spec quotes` checks that a phrase quoted in metadata still exists in
+the work, and `--grep TERM` lists every quotation of a term you just
+retired from the prose.
 
 ### Keeps track of the related work
 
@@ -239,21 +237,19 @@ Publishing is a backend the project names. A site built by Hugo keeps
 its own configuration, theme and deploy, and `publish build` builds it
 into the project's build tree, where it cannot overwrite the directory
 the site deploys from. A project that publishes more than one thing,
-such as a book and the site that serves its editions, names each as a
-target, and a target can take another's output into its own. A book gets
-the rest of this section.
+such as a book and the site that serves it, names each as a target, and
+a target can take another's output into its own. A book gets the rest of
+this section.
 
 `publish build` renders a Quarto manuscript to every format its
 `_quarto.yml` lists: HTML, PDF through Typst, EPUB and DOCX for a book
 that lists all four, as the authoring guide's example does. It stages
 three trees to do it, because the formats disagree about what they will
 carry, and it checks afterwards that a figure has the same number in
-every edition rather than assuming so. The source tree is never written
+every format rather than assuming so. The source tree is never written
 into.
 
-Every derived edition renders the same way: a memo for a manager, a
-version for young readers, the book as poems, each composed beside the
-book with a `_quarto.yml` of its own.
+
 
 It also does the things that go wrong silently. It generates a grayscale
 figure set from the color one, because e-ink desaturates color into mud.
@@ -384,7 +380,7 @@ command groups below are the vocabulary it uses to carry out that job:
 
 ```text
 quirework spec        Read and check the spec, marks, related work, quotations and trail
-quirework publish     Render the manuscript and inspect its editions
+quirework publish     Render the manuscript and inspect what it made
 quirework text        Format and inspect writing
 quirework provenance  Capture, organize, and search source history
 quirework sop         Find procedures and operate supervised workflows
@@ -424,11 +420,10 @@ chapters, figures and its own procedures, and its last part does the
 same for a site.
 [examples/side-quest](https://github.com/adereis/quirework/tree/main/examples/side-quest)
 is a short complete book that walked it: a comic memoir with a spec and
-its trail, a book in four formats, three derived editions bound to the
-same spec, an extension of its own, the fifteen sessions it was written
-in, and the records of the workshop, writers room, blind read,
-roundtable and consistency review that made parts of it. Its editions
-can be read at
+its trail, a book in four formats, an extension of its own, the fifteen
+sessions it was written in, and the records of the workshop, writers
+room, blind read, roundtable and consistency review that made parts of
+it. It can be read at
 [quirework.com/examples](https://quirework.com/examples/).
 [examples/demo-site](https://github.com/adereis/quirework/tree/main/examples/demo-site)
 is the site version: posts with a spec each, a shared spec, marks kept

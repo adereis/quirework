@@ -53,7 +53,7 @@ class Command:
 
 GROUPS = {
     "spec": "Read and check the spec, marks, related work, quotations and trail",
-    "publish": "Render the manuscript and inspect its editions",
+    "publish": "Render the manuscript and inspect what it made",
     "text": "Format and inspect writing",
     "provenance": "Capture, organize, and search source history",
     "sop": "Find procedures and operate supervised workflows",
@@ -144,12 +144,6 @@ COMMANDS = {
     ("publish", "packet"): Command(
         "publish.panelkit",
         "Prepare a rendered review packet",
-        "publish",
-        backend="quarto",
-    ),
-    ("publish", "variant"): Command(
-        "publish.variant",
-        "Prepare a configured derived edition",
         "publish",
         backend="quarto",
     ),

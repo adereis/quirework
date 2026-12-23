@@ -15,12 +15,14 @@ from quirework import project as project_module
 from quirework import settings
 from quirework.cli import main
 from quirework.project import (
+    REMOVED,
     ConfigurationError,
     Project,
     _named,
     translate_renamed,
 )
 
+PATTERNS = [pattern for patterns in REMOVED.values() for pattern in patterns]
 KETTLE = "c1a0de00-0000-4000-8000-000000000001"
 # Features no release had, so these tests hold whatever one removes.
 TIDES = {
@@ -58,8 +60,8 @@ def test_a_removed_setting_is_warned_of_once_and_ignored(tmp_path, capsys, tides
     assert said.count("\n") == 1 and "since release 0.4.1" in said
     assert "publish.tides (tide tables)" in said
     assert "publish.targets.book.tides (tide tables)" in said
-    assert project.get("publish.tides") is None
-    assert project.get("publish.build") == "out"
+    kept = project.describe()["settings"]["publish"]
+    assert kept == {"build": "out", "targets": {"book": {}}}
     assert not [key for key in project.origins if "tides" in key]
     assert not settings.unknown(project)
     Project.from_settings(tmp_path, values)
@@ -139,3 +141,17 @@ def test_a_star_stands_for_every_name_the_project_chose():
         "targets.site.old",
     ]
     assert list(_named(values, "targets.*.gone")) == []
+
+
+@pytest.mark.parametrize("pattern", PATTERNS)
+def test_every_setting_a_release_removed_is_set_aside(tmp_path, capsys, pattern):
+    key = pattern.replace("*", "chosen")
+    values = "x"
+    for part in reversed(key.split(".")):
+        values = {part: values}
+    project = Project.from_settings(tmp_path, values)
+    assert f"{key} (" in capsys.readouterr().err
+    assert not list(_named(project.describe()["settings"], key))
+    assert not any(
+        k == pattern or k.startswith(pattern + ".") for k in settings.SETTINGS
+    )

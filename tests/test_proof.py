@@ -530,7 +530,7 @@ def renders(monkeypatch):
     under the names its proof gives them, stamped throughout."""
     calls = []
 
-    def fake(quarto, argv, any_font, edition=None):
+    def fake(quarto, argv, any_font):
         calls.append(argv)
         site = render._options().BUILD_BOOK / render.SITE
         site.mkdir(parents=True, exist_ok=True)

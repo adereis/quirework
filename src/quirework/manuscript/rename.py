@@ -28,7 +28,7 @@ import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from quirework.manuscript import editions, notes, related_work, trail, units
+from quirework.manuscript import notes, related_work, trail, units
 from quirework.project import current_project
 
 _ANCHOR = re.compile(r"[A-Za-z][\w-]*")
@@ -135,20 +135,6 @@ def _binds(text: str, unit: str | None, old: str, new: str, known: set[str]):
     return notes._BIND_TOKEN.sub(swap, text), count
 
 
-def _omits(text: str, old: str, new: str):
-    """An edition's ``@omit`` tokens naming ``old``, which are always in full."""
-    count = 0
-
-    def swap(m):
-        nonlocal count
-        if m.group(1).strip() != old:
-            return m.group(0)
-        count += 1
-        return f"@omit({new})"
-
-    return notes._OMIT_TOKEN.sub(swap, text), count
-
-
 def _retitled(text: str, titles: dict[str, str]) -> tuple[str, int]:
     """The trail's headings under the titles ``titles`` gives their slugs."""
     after, changed = trail.retitle(text, titles)
@@ -204,11 +190,8 @@ def plan(old: str, new: str) -> tuple[str, list[Edit]]:
             "reference",
         )
     for f in notes.mark_files():
-        # An edition's marks name sections in full, so its unit is the
-        # edition's own name, which no bare name resolves under.
-        unit = editions.unit_of(f) or units.slug_of(notes._chapter_for(f))
+        unit = units.slug_of(notes._chapter_for(f))
         change(f, lambda t, u=unit: _binds(t, u, old, new, known), "@bind")
-        change(f, lambda t: _omits(t, old, new), "@omit")
         change(
             f,
             lambda t, u=unit: _refs(t, notes.mark_ref_spans(t), u, old, new, known),

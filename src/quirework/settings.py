@@ -10,9 +10,9 @@ project's own code reads is listed by the project under `[extensions]`, and
 then counts as its own rather than unknown.
 
 A key is written dotted, as `quirework.toml` nests it. A `*` stands for one
-name the project chooses, such as an edition's kind or a reader preset's
-name. A setting that names a policy file has the keys that file may hold in
-`POLICIES`, written the same way from the top of the file.
+name the project chooses, such as a reader preset's name. A setting that names
+a policy file has the keys that file may hold in `POLICIES`, written the same
+way from the top of the file.
 
 This module names keys; `docs/configuration.md` says what each one means.
 Quirework's own suite records every key the code reads and fails on one
@@ -37,8 +37,6 @@ _PUBLISH = (
     "render_policy",
     "site",
     "typst_template",
-    "variant_policy",
-    "variants",
 )
 
 SETTINGS: tuple[str, ...] = (
@@ -191,15 +189,6 @@ POLICIES: dict[str, tuple[str, ...]] = {
         "proof_title",
         "reader_metadata.*",
         "revision_metadata",
-    ),
-    "publish.variant_policy": (
-        "blind_tells",
-        "default_effort",
-        "default_harness",
-        "default_model",
-        "document_intro",
-        "prompt_intro",
-        *(f"kinds.*.{key}" for key in ("effort", "harness", "model", "omit", "shape")),
     ),
     "sops.persona_policy": ("default",),
     "sops.review_policy": (

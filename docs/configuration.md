@@ -25,7 +25,6 @@ noncanonical_roots = ["scratchpad"]
 [publish]
 figures = "manuscript/sections/illustrations"
 build = "build"
-variants = "variants"
 
 [sops]
 root = "procedures"
@@ -129,7 +128,7 @@ never ask git. `spec summary` prints the summaries, and the primer and
 page. Quirework reads it and never writes it. It takes from it the faces
 `publish fonts` checks and the text block `figures --check` measures
 type against, and it names the file when figure numbers disagree across
-editions, since its numbering rule is one place they are set.
+formats, since its numbering rule is one place they are set.
 `publish.figure_fonts` lists font files that every staged figure carries
 as subsets, so a figure shown as an image is lettered in the book's face
 on a device that lacks it; the [authoring guide](authoring.md#4-figures)
@@ -164,9 +163,7 @@ recorded working directory is inside `project.scratchpad`, so workshop
 seats and experiments run there are never swept into the corpus.
 `manuscript.noncanonical_roots` tells checks which working paths have no
 authority. `manuscript.supplements` names reader-facing collections
-outside the canon. `publish.variants` names the root for derived
-editions, and `publish build` renders each one composed there into
-`<publish.build>/variants/KIND/book/_site`.
+outside the canon.
 
 `sops.root` names the procedure directory, so a project can call it
 `procedures` or anything else; discovery and reading both follow the
@@ -507,7 +504,7 @@ Publishing backends
 default, stages a book and renders the formats its Quarto file lists,
 any of HTML, a Typst PDF, EPUB and DOCX, and every other `publish`
 command is built on that staging: figures, fonts, red-pen copies, reader
-packets, derived editions and chapter comparisons.
+packets and chapter comparisons.
 
 `hugo` builds a site with its own Hugo configuration:
 
@@ -536,9 +533,9 @@ built on Quarto staging stay refused, as they are on a Hugo site.
 
 ### Several targets
 
-A project may publish more than one thing: a book in its editions, and
-the site that serves them. Each is a target with its own table, and
-`[publish]` keeps what they share:
+A project may publish more than one thing: a book, and the site that
+serves it. Each is a target with its own table, and `[publish]` keeps
+what they share:
 
 ```toml
 [publish]
@@ -582,9 +579,9 @@ quirework publish build book --to html   # arguments follow the target they are 
 ```
 
 A project has at most one Quarto target, since the Quarto commands
-(figures, fonts, red-pen copies, packets, editions, comparisons) all
-work on its one staging. They run as that target sees the project, and
-are refused by name where no target is Quarto.
+(figures, fonts, red-pen copies, packets, comparisons) all work on its
+one staging. They run as that target sees the project, and are refused
+by name where no target is Quarto.
 
 ## Configuration layers
 
@@ -1798,16 +1795,6 @@ and visual choices out of Quirework's implementation:
   `{root}`, `{delta}`, `{brief}`, `{report}` and `{preloaded}`, the last
   saying what the reviewer's harness already loaded into its context, so
   the frame need not ask for those files.
-- `publish.variant_policy`: who drafts each derived edition, and how.
-  `default_model`, `default_harness` and `default_effort` apply to every
-  kind, and a `[kinds.KIND]` table overrides any of `model`, `harness`
-  and `effort` for one kind. Its `shape` is `chapters`, one draft per
-  chapter, or `document`, one draft of the whole edition, and its `omit`
-  lists the chapters, by file name, that a by-chapter edition never
-  carries and so never drafts. `blind_tells` names marks of the
-  project's own that a drafter's bundle must never contain, and
-  `prompt_intro` and `document_intro` replace the opening instructions
-  of a chapter's drafter and a document's.
 - `provenance.metrics_policy` and `provenance.coldread_policy`:
   historical source classifications, explicitly selected analysis
   models, and `output_counts`, which names each collection the metrics
@@ -1822,9 +1809,7 @@ working material rather than authority, so a mark resting on one is
 reported. `runs.evidence_roots` names every directory holding saved run
 records. A project that keeps one needs only `runs.reviews`. Files
 inside a run record are never reflowed by `text wrap` and never read as
-authority, which is the guarantee these three settings buy. An edition's
-blind drafts, in `_raw/` inside each edition under `publish.variants`,
-are never reflowed either, with no declaration.
+authority, which is the guarantee these three settings buy.
 
 A supplement is one directory, declared as a table with its path and its
 role:
@@ -2035,8 +2020,7 @@ The records are per machine, in `providers/canaries.json` under the
 project's cache, because blindness is a property of the runner installed
 here. Each launch writes the record it relied on into its own receipt,
 `launch.json` or the blind receipt, so the evidence stays with the run.
-The cold-read keeps no launch receipt; it prints the canary instead. An
-edition's blind drafts run as seats of a run, with its receipts.
+The cold-read keeps no launch receipt; it prints the canary instead.
 `quirework sop blind canary` runs the canary on demand under the shared
 blind flag set, the set a command written by hand for `sop blind run` is
 proven under, and `sop blind check` reports which releases have been
@@ -2186,7 +2170,6 @@ names.
 | `book.figure_type_floor_pt`, `book.figure_checks` | `publish.*` |
 | `book.grayscale_transform`, `book.grayscale_policy` | `publish.*` |
 | `book.render_policy`, `book.layout_policy`, `book.typst_template` | `publish.*` |
-| `book.variants`, `book.variant_policy` | `publish.*` |
 
 The commands moved the same way:
 
@@ -2195,7 +2178,7 @@ The commands moved the same way:
 | `book notes`, `book trail`, `book quotes` | `spec notes`, `spec trail`, `spec quotes` |
 | `book chapters` | `spec units` |
 | `book build`, `book figures`, `book fonts`, `book epubcheck` | `publish build`, `publish figures`, `publish fonts`, `publish epubcheck` |
-| `book redpen`, `book packet`, `book variant` | `publish redpen`, `publish packet`, `publish variant` |
+| `book redpen`, `book packet` | `publish redpen`, `publish packet` |
 | `book plan`, `book compare` | `publish plan`, `publish compare` |
 
 A project's own procedures, guides and generated skills name these
@@ -2225,3 +2208,25 @@ backup set up before an upgrade goes on saving sessions. Nothing fails
 over such a key, `quirework config check` included; delete it when
 convenient. Release 0.4.1 is the last with the features below, and a
 project that needs one can stay on it.
+
+| Feature | Commands | Settings |
+|---|---|---|
+| Derived editions | `publish variant`, `publish build --edition` and `--no-editions`, the mark `@omit` | `publish.variants`, `publish.variant_policy` |
+
+A project that retells its work for another reader can keep that version
+as a project of its own, with its own `quirework.toml`, spec included if
+it answers to one, and draft it as it drafts anything else. The
+`@variant` mark stays: it is a note to a person on what another edition
+should do differently, and the marks report and the red-pen copy print
+it.
+
+The blind drafts of a derived edition, under `_raw/` in the edition's
+directory, are what a model wrote, word for word. `publish.variants`
+used to keep `text wrap` off them. A project that keeps old editions
+says so itself once that key does nothing, with its own directory in
+place of `editions`:
+
+```toml
+[text]
+modes = [["editions/*/_raw/**", "skip"]]
+```

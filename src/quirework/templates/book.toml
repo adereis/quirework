@@ -44,8 +44,6 @@ noncanonical_roots = ["scratchpad"]
 figures = "manuscript/sections/illustrations"
 # Generated output only. Keep this directory out of Git.
 build = "build"
-# Derived editions live outside the canon source tree.
-variants = "variants"
 
 [sops]
 # Project-owned procedures and their required-reading catalog.
