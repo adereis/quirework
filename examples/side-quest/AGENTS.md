@@ -29,9 +29,8 @@ it in conversation, write it here in the same session.
   finds the project by `quirework.toml`.
 - The tool's guides are in `~/projects/quirework/docs`. Start with
   `authoring.md`.
-- Procedures live in `procedures/`; `quirework sop list` shows them and
-  `quirework sop show NAME` reads one. Writing or revising prose follows
-  `write-a-chapter`.
+- Procedures live in `procedures/`. Writing or revising prose follows
+  `procedures/workflows/write-a-chapter.md`.
 - Start every writing session with `quirework spec notes --primer`.
 - `quirework publish build` renders HTML, PDF (Typst), EPUB and Word
   into `build/`, never into the source.

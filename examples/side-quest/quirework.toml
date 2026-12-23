@@ -30,9 +30,6 @@ figures = "manuscript/sections/illustrations"
 figure_checks = ["sq_checks.figures:two_inks"]
 
 [sops]
-root = "procedures"
-catalog = "procedures/catalog.json"
-skill_prefix = "sq-"
 personas = "procedures/personas"
 instruments = "procedures/instruments"
 # A blind read: a reader who opens the book's chapters one at a time and

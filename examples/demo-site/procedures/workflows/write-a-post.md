@@ -1,7 +1,6 @@
 # Write a post
 
-<!-- @skill: Draft or revise one post of the Lighthouse Log against its
-     spec. -->
+
 
 Read `quirework spec notes --primer -c SLUG` before touching the post.
 It lists the post's own spec, the shared commitments the post binds, and

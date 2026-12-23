@@ -14,7 +14,7 @@ travel back into it. Everything here is fiction.
   `quirework.toml` beside this file.
 - Posts are Hugo page bundles under `content/posts/`. Their specs and
   marks live under `specs/`, outside the tree Hugo renders.
-- The one procedure is `quirework sop show write-a-post`.
+- The one procedure is `procedures/workflows/write-a-post.md`.
 
 ## House rules for the prose
 
@@ -24,8 +24,8 @@ travel back into it. Everything here is fiction.
 
 ## How work happens
 
-The keeper says what a post should do. The companion resolves the
-procedure (`quirework sop show write-a-post`), reads the post's primer,
-drafts or revises, runs the procedure's checks, and brings back the
-change with anything left for the keeper to rule on. The spec states
+The keeper says what a post should do. The companion follows the
+procedure (`procedures/workflows/write-a-post.md`), reads the post's
+primer, drafts or revises, runs the procedure's checks, and brings back
+the change with anything left for the keeper to rule on. The spec states
 what a post holds; a change to it is proposed, never made in passing.

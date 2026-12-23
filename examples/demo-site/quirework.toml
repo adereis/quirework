@@ -38,8 +38,3 @@ modes = [
   ["**/*.md", "column"],
 ]
 terminology = "quirework/terms.toml"
-
-[sops]
-root = "procedures"
-catalog = "procedures/catalog.json"
-skill_prefix = "lh-"
