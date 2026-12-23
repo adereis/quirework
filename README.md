@@ -255,11 +255,13 @@ The marks come back the same way they went out. `publish redpen` builds
 a reviewable DOCX and reads the reviewer's marks back onto the source.
 `publish kindle` delivers a copy to a Kindle library from a signed-in
 browser tab, then finds each highlight and note from the reader's
-exported notebook in the manuscript. Marks on a copy made for the author
-become the author's own turns in the record, and another reader's are
-kept apart as that reader's feedback. `provenance rulings archive` keeps
-the rulings the author makes on a review sheet as turns of theirs too,
-so a spec trail can point at one.
+exported notebook in the manuscript. The delivery works; reading the
+notes back depends on an export format Amazon controls and has changed,
+and an export it cannot read whole is refused, never read in part. Marks
+on a copy made for the author become the author's own turns in the
+record, and another reader's are kept apart as that reader's feedback.
+`provenance rulings archive` keeps the rulings the author makes on a
+review sheet as turns of theirs too, so a spec trail can point at one.
 
 ### Formats and inspects the prose
 

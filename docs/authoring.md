@@ -197,6 +197,18 @@ earlier: two readers sharing a library or a device each keep their own.
 No command deletes a document from the library: deletion is permanent
 and takes the notes with it, so it stays with the reader.
 
+The two halves of this loop stand on different ground. Sending a copy to
+a Kindle works. Reading the notes back depends on the file the Kindle
+app exports, whose format Amazon controls and has changed, so an export
+made today may be one this release cannot read. `publish kindle notes`
+reads an export whole or refuses it: text in a place it does not know, a
+highlight without its words, or a file cut short stops it, and the
+message says what it could not read. It then archives nothing and leaves
+the file as it was, so no note is lost, and `publish kindle inbox` gives
+the same reason for each such file it fetched. Keep the export. The
+notes are also still in the app, and a companion can read the file with
+you.
+
 How precisely a mark is placed depends on what the export carries. A
 highlight carries its own words, so a highlight of a few words is found
 on its lines. A highlight of a word or two names a spot rather than
