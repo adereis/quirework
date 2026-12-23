@@ -2,8 +2,7 @@
 
 A short comic memoir by Cy Dequest about building Quirework instead of
 finishing *Full Stop*, a natural history of punctuation. It is the
-example book for Quirework: one spec, a book in four formats, and three
-derived editions bound to that spec.
+example book for Quirework: one spec, and a book in four formats.
 
 Everything here is fiction. Cy Dequest does not exist, nor do Hedda,
 Red, Otto or Em. The book is 100% AI-driven: an AI played Cy, writing
@@ -14,9 +13,9 @@ the book is.
 
 No person edited or reviewed its prose, either. The book exists to test
 Quirework and to document it, so read it for the structure the tool
-keeps: the spec, the trail, the editions and the records. It is not an
-example of the writing Quirework helps an author make. The tool is built
-for an author who judges every page, and this book had none.
+keeps: the spec, the trail and the records. It is not an example of the
+writing Quirework helps an author make. The tool is built for an author
+who judges every page, and this book had none.
 
 ## What to look at
 
@@ -27,13 +26,9 @@ for an author who judges every page, and this book had none.
   corrected it. `spec-index.md` is its generated map, and
   `quirework spec section the-name --context` prints one section with
   everything that touches it.
-- **One commitment in every artifact.**
-  `quirework spec notes bind --slug the-name` lists the chapter and
-  every edition that carries it.
-- **The editions.** `variants/` holds the six-pager (one memo, drafted
-  as one document), the young readers' edition and the book as poems.
-  Each edition's `_raw/receipts.json` names the model that drafted each
-  piece, and its sidecars say what it carries and what it leaves out.
+- **One commitment, and where it is carried.**
+  `quirework spec notes bind --slug the-name` lists the chapter that
+  carries it.
 - **How the parts were made.** `provenance/` keeps the records of the
   prose workshop that wrote chapter one, the writers room that argued
   the Otto chapter, the blind read that drove a revision, the roundtable
@@ -53,7 +48,7 @@ quirework spec units --check
 quirework spec notes --check
 quirework spec trail --check
 quirework dev check
-quirework publish build        # needs Quarto; renders the editions too
+quirework publish build        # needs Quarto
 ```
 
 ## Two things that read differently here
@@ -65,4 +60,7 @@ the paste audit reads Cy's stories, which quote other people's lines, as
 relayed text; that is what quoted dialogue looks like to it.
 
 The sessions record the paths of the machine they ran on. The book was
-written outside this repository and imported with its history.
+written outside this repository and imported with its history. The
+sessions and the records also speak of three derived editions, a memo, a
+young readers' edition and the book as poems. Quirework no longer has
+the feature that made them, and release 0.4.1 is the last to carry them.

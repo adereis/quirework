@@ -10,10 +10,9 @@ nothing in it is imported by the tool.
 nine chapters, a spec of what it commits to and the trail of how each
 commitment got there, a sidecar for every prose file, one figure in two
 inks, a painted cover, its own procedures and readers, an installed
-package of its own house rules, three derived editions bound to the same
-spec, and the fifteen sessions it was written in. It also keeps the
-records of the workshop, writers room, blind read, roundtable and
-consistency review that made parts of it.
+package of its own house rules, and the fifteen sessions it was written
+in. It also keeps the records of the workshop, writers room, blind read,
+roundtable and consistency review that made parts of it.
 
 It is fiction, about a documentation engineer who builds Quirework
 instead of finishing a book, and it was written by an AI playing that
@@ -23,9 +22,9 @@ author, which its README says. Run it:
 cd examples/side-quest
 quirework spec notes --primer                    # what a session reads first
 quirework spec trail the-name                    # one commitment's history
-quirework spec notes bind --slug the-name        # the same commitment in every edition
+quirework spec notes bind --slug the-name        # the chapter that carries it
 quirework spec units --check                     # the files and the reading order agree
-quirework publish build                          # the book and its three editions
+quirework publish build                          # the book, in four formats
 ```
 
 Its own gates need its own package, which nothing else here installs:

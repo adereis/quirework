@@ -12,14 +12,9 @@ itself. Pandoc's smart typography turns three hyphens into one, and an
 HTML entity renders as one, so both are refused as well. A line that is
 nothing but hyphens is a rule or a YAML delimiter, and passes.
 
-The derived editions under `publish.variants` are the book too, in
-another shape, so their composed documents, sidecars and Quarto files are
-held to the same rule.
-
 A saved run record, under `runs.evidence_roots`, is what a model wrote,
-kept as it wrote it, and so is an edition's `_raw/` drafts. The rule is
-for the book, not for the evidence, so it never reads either, wherever it
-lies.
+kept as it wrote it. The rule is for the book, not for the evidence, so it
+never reads one, wherever it lies.
 """
 
 from __future__ import annotations
@@ -68,7 +63,7 @@ def _manuscript_files(root, *sources):
     )
     evidence = tuple(f"{r}/" for r in run_roots())
     for rel in result.stdout.splitlines():
-        if rel.startswith(evidence) or "/_raw/" in rel:
+        if rel.startswith(evidence):
             continue
         path = root / rel
         if path.suffix in SUFFIXES and path.is_file():
@@ -77,9 +72,8 @@ def _manuscript_files(root, *sources):
 
 def em_dashes():
     project = current_project()
-    sources = [project.path("manuscript.source"), project.path("publish.variants")]
     problems = []
-    for rel, path in _manuscript_files(project.root, *sources):
+    for rel, path in _manuscript_files(project.root, project.path("manuscript.source")):
         smart = path.suffix == ".qmd"
         lines = path.read_text(encoding="utf-8").splitlines()
         for n, line in enumerate(lines, 1):
