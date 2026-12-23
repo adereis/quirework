@@ -15,6 +15,7 @@ import importlib
 import json
 import os
 import posixpath
+import sys
 import tempfile
 import tomllib
 from contextlib import contextmanager
@@ -194,8 +195,11 @@ def translate_renamed(values):
     new name and the settings its old name implied. For a tool reading a
     revision committed before a rename, where today's names would refuse it.
     An old and a new name that cannot both hold, such as two old registers
-    renamed into one, raise ``ValueError``."""
+    renamed into one, raise ``ValueError``. The settings of a removed feature
+    are left out, since nothing reads them any more."""
     out = copy.deepcopy(values)
+    for key, _ in _removed(out, REMOVED):
+        _drop(out, key)
     claimed: dict[str, str] = {}
     for key, (new, implied, convert, _) in RENAMED.items():
         old = _setting(out, key)
@@ -221,6 +225,74 @@ def translate_renamed(values):
             node = node[part]
         del node[leaf]
     return out
+
+
+# Features removed whole since release REMOVED_AFTER, the last that had them,
+# each with the settings that served it. A leftover key is set aside with a
+# warning that names the feature, and never stops a command: a capture hook
+# runs with nobody watching, and the session it would fail to save may have no
+# other copy. A `*` stands for one name the project chose.
+REMOVED_AFTER = "0.4.1"
+REMOVED: dict[str, tuple[str, ...]] = {}
+
+
+def _named(values, pattern):
+    """The dotted keys of ``values`` that ``pattern`` names."""
+    head, _, rest = pattern.partition(".")
+    if not isinstance(values, Mapping):
+        return
+    for name in list(values) if head == "*" else [head]:
+        if name not in values:
+            continue
+        if not rest:
+            yield name
+        else:
+            for below in _named(values[name], rest):
+                yield f"{name}.{below}"
+
+
+def _removed(values, table):
+    """``(key, feature)`` for each setting in ``values`` a removed feature read."""
+    return [
+        (key, feature)
+        for feature, patterns in table.items()
+        for pattern in patterns
+        for key in _named(values, pattern)
+    ]
+
+
+def _drop(values, key):
+    """Delete the dotted ``key`` from the nested tables of ``values``."""
+    *parents, leaf = key.split(".")
+    for part in parents:
+        values = values[part]
+    del values[leaf]
+
+
+# Warnings already printed: a command loads its configuration more than once,
+# and hears of a leftover once.
+_WARNED: set[str] = set()
+
+
+def _set_aside_removed(values, origins):
+    """Take every removed setting out of ``values`` and ``origins`` and warn of
+    it on stderr, in one line per file."""
+    found = []
+    for key, feature in _removed(values, REMOVED):
+        of = [k for k in origins if k == key or k.startswith(key + ".")]
+        found.append((str(origins[of[0]]) if of else "configuration", key, feature))
+        _drop(values, key)
+        for origin in of:
+            del origins[origin]
+    for file in dict.fromkeys(file for file, _, _ in found):
+        line = (
+            f"quirework: warning: {file}: these settings serve features removed "
+            f"since release {REMOVED_AFTER} and are ignored, so delete them: "
+            + ", ".join(f"{key} ({feat})" for f, key, feat in found if f == file)
+        )
+        if line not in _WARNED:
+            _WARNED.add(line)
+            print(line, file=sys.stderr)
 
 
 def _check_retired(values, origins):
@@ -296,6 +368,7 @@ class Project:
                 raise ConfigurationError(f"{config}: schema must be {SCHEMA}")
         if overrides:
             _merge(values, overrides, origins, root / "<invocation>")
+        _set_aside_removed(values, origins)
         _check_provenance(values, origins)
         _check_retired(values, origins)
         return cls(root, _freeze(values), _freeze(origins), config)
@@ -307,6 +380,7 @@ class Project:
         origins = {}
         values = {}
         _merge(values, copy.deepcopy(settings), origins, root / "quirework.toml")
+        _set_aside_removed(values, origins)
         _check_provenance(values, origins)
         _check_retired(values, origins)
         return cls(root, _freeze(values), _freeze(origins))

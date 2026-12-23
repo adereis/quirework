@@ -2215,3 +2215,13 @@ Saved evidence keeps its words. A prepared run keeps the scope it was
 prepared with, and a cold-read report cached under the corpus scope
 `book` is read as `work` and still hits, so none is bought again. A
 committed catalog is rebuilt once, since its rows now say `work`.
+
+## Removed since 0.4.1
+
+A configuration that still sets a key of a removed feature gets a
+warning on stderr that names the file, the key and the feature. Every
+command then ignores the key and does its work, so a capture hook or a
+backup set up before an upgrade goes on saving sessions. Nothing fails
+over such a key, `quirework config check` included; delete it when
+convenient. Release 0.4.1 is the last with the features below, and a
+project that needs one can stay on it.
