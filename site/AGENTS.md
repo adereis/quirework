@@ -63,8 +63,8 @@ they never lead.
 
 - **The samples are fixtures, never showcases.** A visitor judges a tool
   by the best work it shows, and nobody judged a page of these. So no
-  copy praises their prose, and no caption calls an edition good. A
-  caption says how an edition was made, never how well it reads.
+  copy praises their prose, and no caption calls one good. A caption
+  says how a sample was made, never how well it reads.
 - **Wherever a reader reaches a sample, it says who wrote it.** Each
   mention says that AI wrote it and that no person reviewed its prose.
   The home page also says that the book at AndNotNothing.com, once
@@ -92,10 +92,9 @@ they never lead.
   `trail-general.svg`, `seeing.svg`, `loop.svg`, `seats.svg` and
   `provenance.svg` show no example's content, and say what Quirework
   does to any work.
-- **Diagrams of a sample draw its own data**: `bind.svg` and
-  `bind-narrow.svg` show Side Quest's four bindings and its review
-  finding, and `trail.svg` its six breadcrumbs. A change to `the-name`
-  in Side Quest is a change to all three.
+- **Diagrams of a sample draw its own data**: `trail.svg` shows Side
+  Quest's six breadcrumbs, so a change to `the-name` in Side Quest is a
+  change to it.
 - **Listings** are command output captured from the examples by
   `scripts/capture-listings` into `assets/listings/`. They are never
   edited by hand. `{{< listing name="..." lines="1-14,21-24" >}}` shows
@@ -201,16 +200,14 @@ is written once, in `hugo.toml`.
 
 ## The sample book's renders
 
-The site serves Side Quest's renders at `/side-quest/`: the book and its
-three editions, each in the browser and as downloads. They are rendered
-at every deploy by `quirework publish build` and never committed, so the
-site never serves a render older than the book, or than the tool.
+The site serves Side Quest's render at `/side-quest/book/`, in the
+browser and as downloads. It is rendered at every deploy by
+`quirework publish build` and never committed, so the site never serves
+a render older than the book, or than the tool.
 
-- **`scripts/stage-renders` is the only way in.** It copies each edition
+- **`scripts/stage-renders` is the only way in.** It copies the book
   into `renders/`, which `hugo.toml` mounts at `/side-quest/`, and
-  refuses to run if any edition or format is missing. It names each
-  download for its edition, so that two never land in one folder as the
-  same file.
+  refuses to run if a format is missing.
 - **Every page says the book is a test fixture**, which AI wrote and no
   person reviewed. A reader can land on any chapter from anywhere, so
   the notice goes on each page, and the robots tag and an `X-Robots-Tag`

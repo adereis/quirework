@@ -95,12 +95,9 @@ and the notes about it stay findable.
 ## One commitment, everywhere it is carried
 
 `spec notes bind --slug` lists every unit that binds a commitment. A
-derived edition binds the same spec, so a commitment can be followed
-from the chapter that states it into every edition that retells it. An
-edition that leaves a commitment out says so with an `@omit` mark and a
-reason.
+change to the commitment starts from that list.
 
-{{< listing name="bind" caption="One commitment in the sample book, about where the tool's name came from, in its chapter and in the three derived editions." >}}
+{{< listing name="bind" caption="One commitment in the sample book, about where the tool's name came from, and the chapter that carries it." >}}
 
 A slug can outgrow its name. It is written in the spec, in every sidecar
 that binds it, and on the trail. `quirework spec rename OLD NEW` renames

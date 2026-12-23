@@ -2,8 +2,8 @@
 # Make the site's pictures of Side Quest into assets/images/side-quest/.
 #
 # Each one comes from the example book as Quirework renders it: a page of
-# an HTML edition shot by headless Chrome, or a page of a PDF rasterized
-# by Poppler. Pass --build to render the book and its editions first (it
+# the HTML shot by headless Chrome, or a page of the PDF rasterized
+# by Poppler. Pass --build to render the book first (it
 # needs Quarto and takes minutes); without it the script uses the render
 # already in the book's build/. The cover and the figure need no capture:
 # hugo.toml mounts them from the book itself.
@@ -46,7 +46,7 @@ save() { # save SRC NAME GEOMETRY: crop, reduce to a palette, write
   echo "saved $2"
 }
 
-html() { # html NAME PAGE: a chapter of an HTML edition, in Chrome
+html() { # html NAME PAGE: a chapter of the HTML, in Chrome
   "$chrome" --headless=new --disable-gpu --hide-scrollbars \
     --force-device-scale-factor=2 --window-size=1280,900 \
     --screenshot="$work/$1.png" "file://$build/$2" >/dev/null 2>&1
@@ -54,14 +54,12 @@ html() { # html NAME PAGE: a chapter of an HTML edition, in Chrome
   save "$work/$1.png" "$1" 1440x1180+560+40
 }
 
-pdf() { # pdf NAME FILE PAGE GEOMETRY: one page of a PDF edition
+pdf() { # pdf NAME FILE PAGE GEOMETRY: one page of a PDF
   pdftoppm -f "$3" -l "$3" -r 220 -png -singlefile "$build/$2" "$work/$1"
   save "$work/$1.png" "$1" "$4"
 }
 
 html book-html book/_site/sections/the-name.html
-html poems-html variants/poems/book/_site/the-name.html
-html young-html variants/young-readers/book/_site/the-name.html
 
 # The chapter's page in the book's PDF: found by its heading, not by a
 # page number that moves whenever an earlier chapter grows.
@@ -75,4 +73,3 @@ done)
   exit 1
 }
 pdf book-pdf book/_site/Side-Quest.pdf "$page" 1520x1180+200+180
-pdf memo-pdf variants/six-pager/book/_site/memo.pdf 1 1520x1180+220+220

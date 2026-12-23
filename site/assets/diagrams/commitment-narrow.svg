@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 600" role="img" aria-labelledby="commitn-title commitn-desc">
   <title id="commitn-title">One commitment and every place that carries it</title>
-  <desc id="commitn-desc">A commitment in the spec is joined to the four places in the work that carry it: chapter 3 states it, chapter 9 builds on it, chapter 14 returns to it, and the short edition retells it. The short edition is circled: it still retells the old position, and it was listed when the commitment changed.</desc>
+  <desc id="commitn-desc">A commitment in the spec is joined to the four places in the work that carry it: chapter 3 states it, chapter 9 builds on it, chapter 14 returns to it, and the last chapter sums it up. The last chapter is circled: it still sums up the old position, and it was listed when the commitment changed.</desc>
 
   <text class="dg-text dg-small dg-faint" x="20" y="18">The spec</text>
   <rect class="dg-box" x="20" y="28" width="320" height="104" rx="3"/>
@@ -38,11 +38,11 @@
   <rect class="dg-shade" x="78" y="412" width="186" height="6" rx="2"/>
 
   <rect class="dg-box" x="60" y="442" width="280" height="84" rx="3"/>
-  <text class="dg-text dg-head" x="78" y="468">The short edition</text>
-  <text class="dg-text dg-small dg-faint" x="78" y="488">retells it</text>
+  <text class="dg-text dg-head" x="78" y="468">The last chapter</text>
+  <text class="dg-text dg-small dg-faint" x="78" y="488">sums it up</text>
   <rect class="dg-shade" x="78" y="504" width="150" height="6" rx="2"/>
   <path class="dg-signal draw" pathLength="1" d="M78 501 C104 495 190 494 232 500 C248 503 245 514 222 517 C180 522 108 522 80 516 C64 512 66 503 86 499 C102 496 118 495 136 495"/>
 
-  <text class="dg-text dg-small" x="60" y="556">Still retells the old position.</text>
+  <text class="dg-text dg-small" x="60" y="556">Still sums up the old position.</text>
   <text class="dg-text dg-small dg-faint" x="60" y="575">Listed when the commitment changed.</text>
 </svg>

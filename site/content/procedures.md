@@ -14,9 +14,9 @@ description: >-
 ## What a procedure is
 
 A procedure is a Markdown file in the project: how this work drafts a
-chapter, checks a claim, researches a source, or makes an edition. A
-catalog says what each one requires reading first, which tools it uses,
-and which other procedures may follow it.
+chapter, checks a claim, or researches a source. A catalog says what
+each one requires reading first, which tools it uses, and which other
+procedures may follow it.
 
 {{< listing name="sop-list" caption="The procedures of Side Quest, the sample book in Quirework's repository, grouped by the question each one answers. The book is fiction that AI wrote to test the tool, and no person reviewed its prose." >}}
 
@@ -144,10 +144,11 @@ history in reach, and without the operator's saved conclusions.
 
 {{% sample %}}
 In the sample book, when the author corrected the story of the name, a
-review of the change found two problems. The young readers' edition now
-defined "quire", which its own notes say to show in a sentence. Two new
-lines of the poem did not scan in the metre its procedure assigns. The
-reviewer's reports are in `provenance/reviews/`.
+review of the change found two problems in the retellings the sample
+then carried. One made for young readers now defined "quire", which its
+own notes say to show in a sentence. Two new lines of a poem did not
+scan in the metre its procedure assigned. The reviewer's reports are in
+`provenance/reviews/`.
 {{% /sample %}}
 
 ## Models and harnesses

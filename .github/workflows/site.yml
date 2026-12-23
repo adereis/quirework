@@ -75,7 +75,7 @@ jobs:
           .venv/bin/quirework publish epubcheck --install
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
-      - name: Render the sample book and its editions
+      - name: Render the sample book
         working-directory: examples/side-quest
         run: quirework publish build
 
@@ -88,13 +88,10 @@ jobs:
 
       # Hugo skips a mount whose source is missing, so a site built without
       # the renders would pass. This refuses it.
-      - name: Check the site carries every edition
+      - name: Check the site carries the book
         working-directory: site/public/side-quest
         run: |
-          for page in book/index.html poems/index.html \
-            young-readers/index.html six-pager/memo.html; do
-            test -f "$page" || { echo "missing: $page"; exit 1; }
-          done
+          test -f book/index.html || { echo "missing: book/index.html"; exit 1; }
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
