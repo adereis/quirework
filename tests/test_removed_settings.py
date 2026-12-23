@@ -8,6 +8,9 @@ the session that capture was saving may have no other copy.
 import io
 import json
 import re
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -155,3 +158,32 @@ def test_every_setting_a_release_removed_is_set_aside(tmp_path, capsys, pattern)
     assert not any(
         k == pattern or k.startswith(pattern + ".") for k in settings.SETTINGS
     )
+
+
+def test_the_guide_saves_what_a_person_wrote_in_an_old_catalog(tmp_path):
+    """No procedure file holds an entry's note or its follow-ups, so the guide
+    says to save them before the catalog goes. Its script is run as printed."""
+    guide = Path(__file__).parents[1] / "docs" / "configuration.md"
+    after = guide.read_text(encoding="utf-8").split("## Removed since 0.4.1", 1)[1]
+    script = after.split("```python\n", 1)[1].split("```", 1)[0]
+    plain = {"note": "", "requires": [], "mechanics": [], "followups": []}
+    entries = {
+        "tidy": {
+            **plain,
+            "note": "Mind the whistle.",
+            "requires": ["care"],
+            "followups": [{"sop": "care", "when": "the kettle is cold"}],
+        },
+        "care": plain,
+    }
+    (tmp_path / "catalog.json").write_text(json.dumps({"entries": entries}))
+    done = subprocess.run(
+        [sys.executable, "-c", script], cwd=tmp_path, capture_output=True, text=True
+    )
+    assert done.stdout.splitlines() == [
+        "tidy",
+        "  note: Mind the whistle.",
+        "  requires: ['care']",
+        "  followup: care, when the kettle is cold",
+        "care",
+    ]

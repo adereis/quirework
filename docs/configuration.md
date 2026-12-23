@@ -2203,5 +2203,24 @@ A companion reads a procedure by its path, and a short skill of the
 project's own starts it by name; the
 [authoring guide](authoring.md#5-procedures) shows one. A skill
 `sop skills` generated tells its reader to run `sop show`, which is
-gone, so write each one again with the path in its place. A catalog, its
-generated pages and its checks can then be deleted.
+gone, so write each one again with the path in its place.
+
+Before deleting a catalog, save what a person wrote in it, since no
+procedure file holds it: each entry's note, its required reading, the
+commands it lists and the follow-ups with their conditions. This prints
+them, run from the catalog's directory:
+
+```python
+import json
+
+for name, entry in json.load(open("catalog.json"))["entries"].items():
+    print(name)
+    for field in ("note", "requires", "mechanics"):
+        if entry[field]:
+            print(f"  {field}: {entry[field]}")
+    for edge in entry["followups"]:
+        print(f"  followup: {edge['sop']}, when {edge['when']}")
+```
+
+Move what is still wanted into the opening lines of each procedure. The
+catalog, the pages generated from it and their checks can then go.
