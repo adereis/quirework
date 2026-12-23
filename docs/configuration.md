@@ -840,7 +840,9 @@ session resumed under a new id is captured again under that id, and
 accepting both captures is safe: the metrics and the cold-read count
 their shared conversation once (see "Reading the corpus").
 `coldread triage` sorts the pending captures by whether they edited the
-work.
+work. A web conversation edits nothing, so it is listed below the others
+with the files that wait, a rendering added to an accepted conversation
+among them.
 
 `reject` deletes a pending capture, or drops an accepted session from
 this ledger, and lists the session in the ledger's

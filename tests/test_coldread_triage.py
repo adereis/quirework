@@ -1,8 +1,10 @@
 """`coldread triage` lists the pending captures and only those."""
 
+import pytest
+
 from conftest import corpus_settings, keep_session
 from quirework.project import Project, project_scope
-from quirework.provenance import coldread
+from quirework.provenance import coldread, store
 
 
 def test_triage_lists_pending_sessions_by_their_reference(
@@ -48,6 +50,41 @@ def test_triage_all_reads_accepted_sessions_too(tmp_path, monkeypatch, capsys):
         coldread.cmd_triage(["--all"])
     out = capsys.readouterr().out
     assert "cc-sessions/accepted.jsonl" in out and "cc-sessions/pending.jsonl" in out
+
+
+WEB = "0d0d0d0d-1111-4222-8333-000000000004"
+
+
+@pytest.mark.parametrize("extra", [f"{WEB}.md", f"files/{WEB}/lamp.txt"])
+def test_a_conversation_with_a_file_waiting_is_named(tmp_path, capsys, extra):
+    """`store status` counted it, and triage said every session was accepted.
+    Rendering an accepted export leaves only the rendering to accept."""
+    project = Project.from_settings(tmp_path, {"provenance": corpus_settings()})
+    keep_session(project, f"conversations/{WEB}.raw.json", "{}")
+    with project_scope(project):
+        coldread.cmd_triage([])
+        assert "every captured session is accepted" in capsys.readouterr().out
+        keep_session(project, f"conversations/{extra}", "# Lamps\n", pending=True)
+        coldread.cmd_triage([])
+    out = capsys.readouterr().out
+    assert "1 pending web conversation(s)" in out and f"  {WEB}: {extra}\n" in out
+    assert "every captured session is accepted" not in out
+
+
+def test_triage_works_while_an_accepted_session_is_missing(
+    tmp_path, monkeypatch, capsys
+):
+    """The ledger names a session another machine accepted and this store has
+    not received: the list of what waits here does not need it."""
+    project = Project.from_settings(tmp_path, {"provenance": corpus_settings()})
+    keep_session(project, "cc-sessions/accepted.jsonl", "{}\n")
+    keep_session(project, "cc-sessions/pending.jsonl", "{}\n", pending=True)
+    body = "x" * (coldread.MIN_RENDER_CHARS + 1)
+    monkeypatch.setattr(coldread.FLT, "filter_session", lambda path: (body, {}))
+    with project_scope(project):
+        store.path_of(store.CC, "accepted.jsonl").unlink()
+        coldread.cmd_triage([])
+    assert "cc-sessions/pending.jsonl" in capsys.readouterr().out
 
 
 def test_an_edit_is_the_works_in_every_recorded_checkout_and_nowhere_else(

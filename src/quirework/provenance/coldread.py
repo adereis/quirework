@@ -1458,6 +1458,29 @@ def count_edits(edited, when):
     return doc, meta, files
 
 
+def _pending_conversations():
+    """A line for each web conversation or Gemini review with a file waiting.
+
+    One may be accepted already and have gained a rendering or an extracted
+    file since, so the line names what waits.
+    """
+    units = store.open_store().pending_units()
+    return [
+        f"{sid}: {', '.join(sorted(found))}"
+        for (family, sid), found in sorted(units.items())
+        if family == store.WEB
+    ]
+
+
+def _report_conversations(waiting):
+    print(
+        f"\n{len(waiting)} pending web conversation(s) are not judged here, since "
+        "triage goes by the files a session edited -- read each before curating:"
+    )
+    for line in waiting:
+        print(f"  {line}")
+
+
 def cmd_triage(args):
     """Mechanical relevance prioritizer over local sessions (free, no model calls).
 
@@ -1538,6 +1561,7 @@ def cmd_triage(args):
                 print(rel)
         return 0
 
+    conversations = _pending_conversations()
     if not rows:
         if not show_all:
             if short_pending:
@@ -1549,6 +1573,8 @@ def cmd_triage(args):
                 )
                 for rel in short_pending:
                     print(f"  {rel}")
+            elif conversations:
+                print("no pending session with edits to judge.")
             else:
                 print(
                     "nothing pending triage: every captured session is "
@@ -1556,6 +1582,8 @@ def cmd_triage(args):
                 )
         else:
             print("no sessions to triage.")
+        if conversations:
+            _report_conversations(conversations)
         return 0
 
     w = max(len(r[0]) for r in rows)
@@ -1592,6 +1620,8 @@ def cmd_triage(args):
         )
         for rel in short_pending:
             print(f"  {rel}")
+    if conversations:
+        _report_conversations(conversations)
     return 0
 
 
