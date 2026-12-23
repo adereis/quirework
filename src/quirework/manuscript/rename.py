@@ -3,8 +3,7 @@
 A section's slug is its permanent name, and the spec is only one of the
 places it is written. Each sidecar that binds the section names it, a
 supplement entry and the related-work register cite it, the spec links to it,
-the trail heads its history with it, and the backfill ledger files its flags
-and rulings under it.
+and the trail heads its history with it.
 `spec notes --check` fails on any of those a hand rename misses, so renaming
 by hand is safe; it is also tedious enough that a slug saying the opposite of
 its section, after the section was reversed, stays as it is. A rename writes
@@ -15,20 +14,19 @@ retitle is brought in step on the way.
 The rename is planned whole before anything is written: every file it would
 change is read, rewritten in memory and compared, and a refusal leaves the
 project as it was. Each file is then replaced atomically, keeping its
-permissions, since the trail and the ledger are private.
+permissions, since the trail is private.
 """
 
 from __future__ import annotations
 
 import argparse
 import difflib
-import json
 import re
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from quirework.manuscript import editions, notes, related_work, trail, units
+from quirework.manuscript import notes, related_work, trail, units
 from quirework.project import current_project
 
 _ANCHOR = re.compile(r"[A-Za-z][\w-]*")
@@ -135,20 +133,6 @@ def _binds(text: str, unit: str | None, old: str, new: str, known: set[str]):
     return notes._BIND_TOKEN.sub(swap, text), count
 
 
-def _omits(text: str, old: str, new: str):
-    """An edition's ``@omit`` tokens naming ``old``, which are always in full."""
-    count = 0
-
-    def swap(m):
-        nonlocal count
-        if m.group(1).strip() != old:
-            return m.group(0)
-        count += 1
-        return f"@omit({new})"
-
-    return notes._OMIT_TOKEN.sub(swap, text), count
-
-
 def _retitled(text: str, titles: dict[str, str]) -> tuple[str, int]:
     """The trail's headings under the titles ``titles`` gives their slugs."""
     after, changed = trail.retitle(text, titles)
@@ -204,11 +188,8 @@ def plan(old: str, new: str) -> tuple[str, list[Edit]]:
             "reference",
         )
     for f in notes.mark_files():
-        # An edition's marks name sections in full, so its unit is the
-        # edition's own name, which no bare name resolves under.
-        unit = editions.unit_of(f) or units.slug_of(notes._chapter_for(f))
+        unit = units.slug_of(notes._chapter_for(f))
         change(f, lambda t, u=unit: _binds(t, u, old, new, known), "@bind")
-        change(f, lambda t: _omits(t, old, new), "@omit")
         change(
             f,
             lambda t, u=unit: _refs(t, notes.mark_ref_spans(t), u, old, new, known),
@@ -232,7 +213,6 @@ def plan(old: str, new: str) -> tuple[str, list[Edit]]:
         if after != before:
             edits.append(Edit(path, before, after, ", ".join(whats)))
     edits = _section_file(section, old_anchor, new_anchor, edits)
-    edits += _ledger(old, new)
     return new, edits
 
 
@@ -263,44 +243,6 @@ def _section_file(section, old, new, edits):
     return edits
 
 
-def _ledger(old: str, new: str) -> list[Edit]:
-    """The backfill ledger's flags and rulings, filed under the new name."""
-    project = current_project()
-    if project.get("manuscript.spec_trail_leads") is None:
-        return []
-    root = project.path("manuscript.spec_trail_leads")
-    if not root.is_dir():
-        return []
-    edits: list[Edit] = []
-    for path in sorted((root / "reads").glob("*/*.json")):
-        before = path.read_text(encoding="utf-8")
-        read = json.loads(before)
-        count = 0
-        for candidate in read.get("candidates") or []:
-            for item in candidate.get("sections") or []:
-                if item.get("slug") == old:
-                    item["slug"] = new
-                    count += 1
-        if count:
-            after = json.dumps(read, indent=2) + "\n"
-            edits.append(Edit(path, before, after, f"flag ×{count}"))
-    ruling = root / "rulings" / f"{old}.json"
-    if ruling.exists():
-        moved = root / "rulings" / f"{new}.json"
-        if moved.exists():
-            raise LookupError(
-                f"the ledger already holds rulings for '#{new}' "
-                f"({_rel(moved)}); merge them by hand"
-            )
-        before = ruling.read_text(encoding="utf-8")
-        body = json.loads(before)
-        body["slug"] = new
-        edits.append(
-            Edit(ruling, before, json.dumps(body, indent=2) + "\n", "rulings", moved)
-        )
-    return edits
-
-
 def apply(edits: list[Edit]) -> None:
     """Write every edit. Each file is replaced atomically, keeping its mode."""
     sidecar = trail.sidecar_path() if trail.configured() else None
@@ -325,8 +267,7 @@ def main(argv=None) -> int:
         prog="quirework spec rename",
         description="Rename a spec section everywhere its slug is written: the "
         "spec's heading and its links, every @bind that names the section, "
-        "supplement and related-work citations, the trail's heading and "
-        "the backfill ledger. "
+        "supplement and related-work citations, and the trail's heading. "
         "Nothing is written unless every change can be made.",
     )
     parser.add_argument("old", help="the section's slug now")

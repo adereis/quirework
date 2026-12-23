@@ -5,8 +5,8 @@ one reads the example in `examples/side-quest`, which was written the way a
 book is written, by an author and a companion over many sessions, and asserts
 that the commands a working author runs all day still pass on it: a spec that
 binds, sidecars that mirror, a figure that resolves in two inks, procedures a
-catalog can find, a trail that leads into the captured sessions, and three
-derived editions bound to the same spec as the book.
+catalog can find, and a trail that leads into the captured
+sessions.
 
 The example brings its own extension, `sq_checks`: a check suite that refuses
 an em dash and a figure check that holds every plate to two inks. It is source
@@ -14,9 +14,7 @@ in this repository, put on the import path here rather than installed, so a
 fresh clone does not depend on an editable installation left in one
 contributor's environment.
 
-Nothing here contacts a model or runs Quarto. The edition builds are
-exercised through their dry runs, which is the whole pipeline up to the point
-where it would spend money.
+Nothing here contacts a model or runs Quarto.
 """
 
 import json
@@ -27,7 +25,6 @@ import pytest
 from quirework.project import Project, project_scope
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "side-quest"
-EDITIONS = ("poems", "six-pager", "young-readers")
 
 
 @pytest.fixture
@@ -49,7 +46,7 @@ def test_the_reading_order_and_the_files_agree(book):
     assert run(book, "spec units", "--check") == 0
 
 
-def test_the_marks_mirror_their_chapters_and_editions_and_bind_the_spec(book):
+def test_the_marks_mirror_their_chapters_and_bind_the_spec(book):
     assert run(book, "spec notes", "--check") == 0
 
 
@@ -69,10 +66,6 @@ def test_the_books_own_check_suite_passes(book):
 
 def test_quoted_material_still_appears_in_the_book(book):
     assert run(book, "spec quotes") == 0
-
-
-def test_the_procedure_catalog_matches_the_procedures_on_disk(book):
-    assert run(book, "sop catalog", "--check") == 0
 
 
 def test_the_personas_and_the_instruments_validate(book):
@@ -122,81 +115,11 @@ def test_every_spec_section_is_expressed_by_some_chapter(book):
     assert set().union(*notes.chapter_bindings().values()) == declared
 
 
-def test_three_editions_are_composed_from_the_book(book):
-    from quirework.manuscript import editions
-
-    assert editions.composed() == list(EDITIONS)
-
-
-def test_one_commitment_is_followed_into_every_edition(book, capsys):
-    """The example's claim in one command: the name's commitment is carried
-    by the chapter and by every edition that retells it, and each says
-    where. When the commitment reversed, this is how the companion found
-    every artifact that had to change."""
-    from quirework.manuscript import notes
-
-    assert notes.main(["bind", "--slug", "the-name"]) == 0
-    sources = {
-        line.split(":")[0].strip()
-        for line in capsys.readouterr().out.splitlines()
-        if "_marks/" in line
-    }
-    assert sources == {
-        "manuscript/sections/_marks/the-name.md",
-        "variants/poems/_marks/the-name.md",
-        "variants/six-pager/_marks/memo.md",
-        "variants/young-readers/_marks/the-name.md",
-    }
-    carried = notes.edition_bindings()
-    assert set(carried) == set(EDITIONS)
-    assert all("the-name" in carried[kind]["bind"] for kind in EDITIONS)
-
-
-def test_every_edition_draft_names_the_model_that_served_it(book):
-    """The drafts came from the run engine, and each kept its receipt: the
-    six-pager from one Claude seat as one document, the young readers'
-    from Claude by chapter, the poems from Codex by chapter."""
-    harnesses = {}
-    for kind in EDITIONS:
-        ledger = EXAMPLE / "variants" / kind / "_raw" / "receipts.json"
-        drafts = json.loads(ledger.read_text(encoding="utf-8"))["drafts"]
-        assert drafts, kind
-        for unit, receipt in drafts.items():
-            assert receipt["model"] and receipt["seat"], (kind, unit)
-            assert (EXAMPLE / "variants" / kind / "_raw" / f"{unit}.md").is_file()
-        harnesses[kind] = {receipt["harness"] for receipt in drafts.values()}
-    assert harnesses == {
-        "six-pager": {"claude"},
-        "young-readers": {"claude"},
-        "poems": {"codex"},
-    }
-    assert list(
-        json.loads((EXAMPLE / "variants/six-pager/_raw/receipts.json").read_text())[
-            "drafts"
-        ]
-    ) == ["document"]
-
-
-@pytest.mark.parametrize(
-    "kind, shape", [("six-pager", "one document from"), ("poems", "chapter(s)")]
-)
-def test_an_edition_assembles_without_buying_an_answer(book, capsys, kind, shape):
-    assert run(book, "publish variant", "build", kind, "--dry-run") == 0
-    assert shape in capsys.readouterr().out
-
-
 def test_the_book_keeps_its_own_punctuation_treaty(book):
-    """The house rule the story is about, asserted on the story and on every
-    composed edition. The blind drafts in `_raw/` are evidence of what a
-    model wrote and are not held to it."""
-    composed = [
-        p
-        for root in ("manuscript", "variants")
-        for p in (EXAMPLE / root).rglob("*.qmd")
-        if "_raw" not in p.parts
-    ]
-    assert composed
-    offenders = [str(p) for p in composed if "—" in p.read_text(encoding="utf-8")]
+    """The house rule the story is about, asserted on the story."""
+    chapters = list((EXAMPLE / "manuscript").rglob("*.qmd"))
+    assert chapters
+    offenders = [str(p) for p in chapters if "—" in p.read_text(encoding="utf-8")]
     assert offenders == []
 
 

@@ -244,8 +244,8 @@ def test_sidecar_marks_carry_a_resolvable_source_line(tmp_path):
 
 
 def test_scan_text_source_defaults_to_the_attributed_path(tmp_path):
-    """redpen/variant call scan_text() with one path and no source; they must
-    keep getting a usable `source` rather than an empty string."""
+    """redpen calls scan_text() with one path and no source; it must keep
+    getting a usable `source` rather than an empty string."""
     (anno,) = notes.scan_text("<!-- @todo x -->\n", "docs/canon/ch.qmd")
     assert anno.source == "docs/canon/ch.qmd"
 

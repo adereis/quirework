@@ -14,7 +14,7 @@ from quirework.project import (
 )
 from quirework.manuscript import notes, units
 from quirework.publish import fonts, graybuild
-from quirework.sops import catalog, commands, personas
+from quirework.sops import personas
 
 
 def book(root, slug):
@@ -48,27 +48,6 @@ def test_local_override_paths_are_relative_to_their_file(tmp_path, monkeypatch):
     configured = Project.load(project.root)
     assert configured.state_root == project.root / "local-runs"
     assert configured.origins["runs.store"].endswith("quirework.local.toml")
-
-
-def test_a_replaced_setting_is_a_new_view_that_resolves_from_the_root(tmp_path):
-    project = book(tmp_path / "novel", "arrival")
-    (project.root / "conf").mkdir()
-    (project.root / "conf" / "quirework.local.toml").write_text("")
-    (project.root / "quirework.local.toml").write_text(
-        '[publish]\nbuild = "conf/out"\n'
-    )
-    configured = Project.load(project.root)
-
-    view = configured.replaced(
-        {"publish.build": "elsewhere", "manuscript.quarto": "/abs/_quarto.yml"}
-    )
-
-    # The replaced path no longer resolves against the file that declared
-    # the old one, and the original project is untouched.
-    assert view.path("publish.build") == project.root / "elsewhere"
-    assert view.path("manuscript.quarto").as_posix() == "/abs/_quarto.yml"
-    assert configured.path("publish.build") == project.root / "conf/out"
-    assert view.path("manuscript.source") == configured.path("manuscript.source")
 
 
 def test_a_command_run_below_a_project_finds_its_configuration(tmp_path, monkeypatch):
@@ -165,150 +144,6 @@ def test_custom_persona_directory_and_no_implicit_book_identity(tmp_path):
         resolved = personas.resolve("reader")
         assert resolved["profile"] == profile
         assert personas._options().DEFAULT is None
-
-
-def test_procedure_catalog_uses_configured_directory(tmp_path):
-    directory = tmp_path / "procedures"
-    directory.mkdir()
-    (directory / "read.md").write_text(
-        "# Read a note\n\n<!-- @skill: Read a supplied note and report what is clear. -->\n\nRead only the supplied note.\n"
-    )
-    data = {
-        "version": 1,
-        "families": [{"id": "read", "label": "Read", "question": "What is clear?"}],
-        "entries": {
-            "read": {
-                "family": "read",
-                "kind": "procedure",
-                "skill": True,
-                "requires": [],
-                "mechanics": [],
-                "followups": [],
-                "note": "",
-            }
-        },
-    }
-    (directory / "index.json").write_text(json.dumps(data))
-    project = Project.from_settings(
-        tmp_path, {"sops": {"root": "procedures", "catalog": "procedures/index.json"}}
-    )
-    with project_scope(project):
-        assert catalog.load()["entries"] == data["entries"]
-        assert catalog.reading_order(data["entries"], "read") == ["read"]
-        # Resolution, not just discovery: a renamed directory has to survive
-        # the read path too, or explaining a procedure cannot find its file.
-        explained = catalog.explain(data, "read")
-        assert explained["reading_order"][0]["path"] == "procedures/read.md"
-        assert explained["description"].startswith("Read a supplied note")
-
-
-def test_a_skill_is_a_catalog_decision(tmp_path):
-    """Adding a procedure file must not quietly add a skill route.
-
-    Letting the file tree decide is how a skill list grows to a size nobody
-    chose, with entries that route to "now pick a sub-procedure". The `skill`
-    field is required, so the person adding a procedure answers yes or no, and
-    `kind: procedure` with `skill: false` keeps a real procedure discoverable
-    through the catalog without its own front door.
-    """
-    directory = tmp_path / "procedures"
-    directory.mkdir()
-    (directory / "read.md").write_text("# Read\n\n<!-- @skill: Read it. -->\n")
-    (directory / "shared.md").write_text("# SOP fragment — shared\n\nRules.\n")
-
-    def write(**overrides):
-        entries = {
-            "read": {
-                "family": "read",
-                "kind": "procedure",
-                "skill": True,
-                "requires": [],
-                "mechanics": [],
-                "followups": [],
-                "note": "",
-            },
-            "shared": {
-                "family": "read",
-                "kind": "protocol",
-                "skill": False,
-                "requires": [],
-                "mechanics": [],
-                "followups": [],
-                "note": "",
-            },
-        }
-        for name, patch in overrides.items():
-            entries[name] = {**entries[name], **patch}
-            if patch.get("_drop"):
-                entries[name] = {
-                    k: v
-                    for k, v in entries[name].items()
-                    if k not in ("skill", "_drop")
-                }
-        (directory / "index.json").write_text(
-            json.dumps(
-                {
-                    "version": 1,
-                    "families": [{"id": "read", "label": "Read", "question": "Clear?"}],
-                    "entries": entries,
-                }
-            )
-        )
-
-    project = Project.from_settings(
-        tmp_path, {"sops": {"root": "procedures", "catalog": "procedures/index.json"}}
-    )
-    with project_scope(project):
-        write()
-        assert [s for s, _ in commands.invokable()] == ["read"]
-
-        write(read={"_drop": True})
-        with pytest.raises(ValueError, match="expected fields.*skill"):
-            catalog.load()
-
-        write(read={"skill": "yes"})
-        with pytest.raises(ValueError, match="skill must be true or false"):
-            catalog.load()
-
-        write(shared={"skill": True})
-        with pytest.raises(ValueError, match="shared reading, not a skill"):
-            catalog.load()
-
-        # The state the file tree could not express: real procedure, no route.
-        write(read={"skill": False})
-        assert commands.invokable() == []
-        assert catalog.load()["entries"]["read"]["kind"] == "procedure"
-
-
-def test_generated_skills_name_the_project_own_guide(tmp_path):
-    """A generated skill must not send an agent to a file this book lacks."""
-    directory = tmp_path / "procedures"
-    directory.mkdir()
-    (directory / "tidy.md").write_text("# Tidy\n\n<!-- @skill: Tidy it. -->\n")
-    settings = {"sops": {"root": "procedures", "catalog": "procedures/index.json"}}
-
-    def words():
-        # The skill is wrapped, so where its lines break says nothing.
-        return " ".join(commands._skill_md("tidy", "Tidy it.").split())
-
-    with project_scope(Project.from_settings(tmp_path, settings)):
-        body = words()
-        assert 'per AGENTS.md ("How work happens"): drive' in body
-        # The route goes through the command, not the file, so the read is
-        # counted; the file is still named as the source of truth.
-        assert "Run `quirework sop show tidy`" in body
-        assert "Read `procedures/tidy.md`" not in body
-        assert "`procedures/tidy.md` is the single source of truth" in body
-    named = dict(settings)
-    named["sops"] = {**settings["sops"], "operator_guide": "CONTRIBUTING.md"}
-    with project_scope(Project.from_settings(tmp_path, named)):
-        body = words()
-        assert "per CONTRIBUTING.md: drive" in body
-        assert "AGENTS.md" not in body
-    silent = dict(settings)
-    silent["sops"] = {**settings["sops"], "operator_guide": ""}
-    with project_scope(Project.from_settings(tmp_path, silent)):
-        assert "as the operator: drive" in words()
 
 
 def test_a_generic_font_family_is_not_a_missing_typeface(tmp_path):

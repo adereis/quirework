@@ -65,8 +65,10 @@ run $sq spec trail the-name | capture trail
   run $sq spec notes --check
   run $sq spec trail --check
 } | capture checks
-run $sq sop list | capture sop-list
-run $sq sop explain write-a-chapter | capture sop-explain
+{
+  echo '$ cat .claude/skills/sq-write-a-chapter/SKILL.md'
+  cat "$repo/$sq/.claude/skills/sq-write-a-chapter/SKILL.md"
+} | capture skill
 run $ds spec units | capture units
 {
   echo '$ git ls-files'

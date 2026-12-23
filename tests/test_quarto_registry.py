@@ -7,6 +7,7 @@ rather than reading a real book, so a change to one book's content cannot
 break what these pin: the mechanism.
 """
 
+from quirework.manuscript import quarto as _quarto
 from quirework.manuscript import units
 
 
@@ -119,3 +120,62 @@ def test_sidecars_are_not_expected_in_the_config(tmp_path):
     (docs / "sections" / "_marks").mkdir()
     (docs / "sections" / "_marks" / "a.md").write_text("# A\n")
     assert units.order_problems(docs) == []
+
+
+_MEMO = """\
+project:
+  type: default
+  render:
+    - memo.qmd
+format:
+  html:
+    theme: cosmo
+  typst:
+    papersize: a4
+"""
+
+_VERSE = """\
+project:
+  type: book
+book:
+  title: "The Ledger in Verse"
+  chapters:
+    - index.qmd
+    - tides.qmd
+format:
+  html:
+    theme: cosmo
+"""
+
+
+def test_the_documents_of_a_plain_project_and_of_a_book(tmp_path):
+    (tmp_path / "_quarto.yml").write_text(_MEMO)
+    assert not _quarto.is_book(tmp_path)
+    assert _quarto.documents(tmp_path) == ["memo.qmd"]
+
+    # With no render list, Quarto renders every input outside `_` and `.`.
+    (tmp_path / "_quarto.yml").write_text("project:\n  type: default\n")
+    for rel in ("memo.qmd", "notes/aside.md", "_raw/draft.md", "README.md"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("# A page\n")
+    assert _quarto.documents(tmp_path) == ["memo.qmd", "notes/aside.md"]
+
+    (tmp_path / "_quarto.yml").write_text(_VERSE)
+    assert _quarto.is_book(tmp_path)
+    # Declaring a book is enough to be one, so a missing `book:` block fails
+    # as a broken book instead of passing as a plain project.
+    (tmp_path / "_quarto.yml").write_text("project:\n  type: book\n")
+    assert _quarto.is_book(tmp_path)
+    (tmp_path / "_quarto.yml").write_text(_VERSE)
+    assert _quarto.documents(tmp_path) == ["index.qmd", "tides.qmd"]
+
+
+def test_a_plain_project_has_no_parts_to_flatten_and_no_pages_to_blank(tmp_path):
+    from quirework.publish import bookstage
+
+    (tmp_path / "_quarto.yml").write_text(_MEMO)
+    (tmp_path / "memo.qmd").write_text("# Memo\n")
+    assert bookstage.flatten_book_parts(tmp_path) == ([], [])
+    assert bookstage.blank_chapters(tmp_path, {"memo.qmd"}) == []
+    assert (tmp_path / "_quarto.yml").read_text() == _MEMO
+    assert (tmp_path / "memo.qmd").read_text() == "# Memo\n"

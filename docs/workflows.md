@@ -44,46 +44,26 @@ draft or blind review can reveal a problem. It cannot silently redefine
 the work's position. The companion must reconcile the finding with the
 spec before it proposes an edit.
 
-A spec trail records where that center came from. It is kept in two
-ways, and they are separate tasks. While the spec is being edited, the
-companion that heard the author adds a breadcrumb for each turn that
-changed a section, because it is the one reader that knows which words
-did it. A ruling made on a review sheet is one of those turns too, once
-`quirework provenance rulings archive` has kept it: the breadcrumb then
-points at the item, as `--session rulings-NAME --turn N` or by words
-from the author's comment. Backfill is the other task: walking a spec
-that grew before it had a trail and deciding which turns shaped each
-section. For a small corpus that is `spec trail suggest SLUG` and
-provenance search, section by section. For a large one,
-`spec trail backfill` has cheap readers flag every session once and
-leaves the decision, section by section, to a strong model. That
-decision needs the judgment of a strong model, so a project gives
-backfill a procedure of its own. A project may also leave flags unruled:
-`spec trail SLUG --leads` shows them beside the trail as leads, for
-whoever reads that section to judge in context. Capturing and curating
-sessions is different work, mechanical enough for a small model, and a
-project's ingest procedure may name backfill as a follow-up without ever
-running it.
+A spec trail records where that center came from. While the spec is
+being edited, the companion that heard the author adds a breadcrumb for
+each turn that changed a section, because it is the one reader that
+knows which words did it. A ruling made on a review sheet is one of
+those turns too, once `quirework provenance rulings archive` has kept
+it: the breadcrumb then points at the item, as
+`--session rulings-NAME --turn N` or by words from the author's comment.
+A spec that grew before it had a trail gets one the same way, section by
+section, from what provenance search finds. Capturing and curating
+sessions is different work, mechanical enough for a small model.
 
 ## Procedures and skills
 
-An SOP remains a procedure the companion follows. Its catalog describes
-required reading, mechanical tools, and conditional follow-ups. A link
-to another procedure never launches it automatically.
+An SOP is a procedure the companion follows: a Markdown file the project
+writes. It says what to read first and which commands to run. A link to
+another procedure never launches it automatically. A short skill, in the
+companion's own format, lets you start one by name; the
+[authoring guide](authoring.md#5-procedures) shows one.
 
-## Discovery and assignments
-
-`quirework sop list` and `quirework sop explain NAME` read the project's
-catalog. `quirework sop skills --target both` generates thin entry
-points for Claude Code and portable agents such as Codex. The generated
-skill routes the companion to the SOP through `quirework sop show`,
-which prints it verbatim and records that it was read. A SOP that
-declares modes gets them named in its route, and
-`sop show NAME --mode MODE` prints only the part that request needs. The
-SOP remains the content owner. Project configuration selects the
-skill-name prefix. A route stops after presenting its plan, before any
-run starts, unless the request opens with `go`; the authoring guide
-describes the start words.
+## Assignments
 
 Personas specify perspectives. Instruments specify questions. Panels
 specify an allocation of perspectives and models. None grants filesystem
@@ -290,20 +270,17 @@ unless a plan says otherwise. A panel material with no `delivery` is a
 named after the turn, so its seat runs with the `write` tools; a spec
 that keeps answers in the reply declares `"answers": "reply"`, and one
 that asks for answer files without those tools is refused. A whole-book
-bundle hands each chapter over as a file, and so does a spec trail
-backfill with each reader's menu and packets, taking its answer back as
-a file too ([authoring guide](authoring.md#backfilling-a-trail)). The
-sequential book plan keeps its page images: they are pictures rather
-than text in the prompt, and each chapter's reaction is short. A file a
-seat reads is evidence only if it was read, so for every supplied text
-file the receipt reports `supplied_files_read` from the seat's own tool
-calls, whether it read the file at the path it was told or at the file's
-own, and warns of a file not read in full. A turn that names its answer
-file also tells the seat to write a long answer in parts, one section
-per write, so that no one response has to hold it: a file is no shorter
-a reply by itself, and a seat left to choose wrote a 9,720-word answer
-in a single write of about 55,000 tokens, under which agy's stream
-dropped three times.
+bundle hands each chapter over as a file. The sequential book plan keeps
+its page images: they are pictures rather than text in the prompt, and
+each chapter's reaction is short. A file a seat reads is evidence only
+if it was read, so for every supplied text file the receipt reports
+`supplied_files_read` from the seat's own tool calls, whether it read
+the file at the path it was told or at the file's own, and warns of a
+file not read in full. A turn that names its answer file also tells the
+seat to write a long answer in parts, one section per write, so that no
+one response has to hold it: a file is no shorter a reply by itself, and
+a seat left to choose wrote a 9,720-word answer in a single write of
+about 55,000 tokens, under which agy's stream dropped three times.
 
 A panel model allocation accepts `tier: cheap | premium | standard`.
 Every seat built from that allocation inherits its tier. For example, a

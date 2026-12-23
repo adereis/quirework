@@ -2,10 +2,10 @@
 
 This is the path from an empty directory to a book an AI companion can
 work on without keeping the whole project in one conversation. The
-finished project separates its spec, canon prose, variants, companion
-documents, scratchpad, and private material. The last part walks a site
-of posts through the same layers. Every command below was run against a
-throwaway project. Nothing here is specific to a particular book.
+finished project separates its spec, canon prose, companion documents,
+scratchpad, and private material. The last part walks a site of posts
+through the same layers. Every command below was run against a throwaway
+project. Nothing here is specific to a particular book.
 
 You can follow this guide at a terminal. The expected use is to open the
 book project in Claude Code or Codex and let that companion operate the
@@ -23,9 +23,7 @@ companion follows.
 
 Tell the companion what outcome you want. A request can be as simple as
 "revise the opening under the write-a-chapter procedure." The companion
-should then read the project guide and use
-`quirework sop explain write-a-chapter` to resolve the procedure's
-required reading.
+should then read the project guide and the procedure.
 
 The next command is `quirework spec notes --primer`. It puts the spec
 before the chapter guidance and bindings. That order matters. The
@@ -49,11 +47,10 @@ without the ones below it.
 | Marks | per-chapter sidecars of `@`-annotations, including which spec section a chapter expresses | `spec notes`, `spec notes bind` |
 | Supplements | reader-facing collections beside the work, tests that apply the spec or expressions that tell it | `spec notes --check`, `spec notes --coverage` |
 | Related work | a register of the work this one is placed against, cited by slug from the marks | `spec related-work` |
-| Variants | derived editions whose master remains the canon | `publish variant` |
 | Figures | the book's illustration set, materialized into the build | `publish figures` |
 | Scratchpad | disposable working material with no authority | project policy |
 | Private material | ignored sources and records that must not publish | project policy |
-| Procedures | the playbooks an AI companion follows, with personas and questions | `sop list`, `sop explain`, `sop skills` |
+| Procedures | the playbooks an AI companion follows, with personas and questions | `sop personas`, `sop panel`, `sop runs` |
 | Provenance | the sessions the book was written in | `provenance search`, `provenance metrics` |
 | Spec trail | pointers from each spec section to the turns that shaped it | `spec trail`, `spec diff` |
 
@@ -83,7 +80,6 @@ noncanonical_roots = ["scratchpad"]
 
 [publish]
 build = "build"
-variants = "variants"
 ```
 
 Quarto owns reading order and publication settings. `manuscript.quarto`
@@ -201,6 +197,18 @@ earlier: two readers sharing a library or a device each keep their own.
 No command deletes a document from the library: deletion is permanent
 and takes the notes with it, so it stays with the reader.
 
+The two halves of this loop stand on different ground. Sending a copy to
+a Kindle works. Reading the notes back depends on the file the Kindle
+app exports, whose format Amazon controls and has changed, so an export
+made today may be one this release cannot read. `publish kindle notes`
+reads an export whole or refuses it: text in a place it does not know, a
+highlight without its words, or a file cut short stops it, and the
+message says what it could not read. It then archives nothing and leaves
+the file as it was, so no note is lost, and `publish kindle inbox` gives
+the same reason for each such file it fetched. Keep the export. The
+notes are also still in the app, and a companion can read the file with
+you.
+
 How precisely a mark is placed depends on what the export carries. A
 highlight carries its own words, so a highlight of a few words is found
 on its lines. A highlight of a word or two names a spot rather than
@@ -276,12 +284,12 @@ work states it in another. List them, in the order they are read:
 spec = ["spec/claims.md", "spec/house.md"]
 ```
 
-The files are one register. A binding, an `@omit`, a supplement
-citation, the trail and `spec rename` reach a section in either file by
-its anchor, and an anchor is unique across all of them, so moving a
-section from one file to the other keeps its name, its bindings and its
-trail. The primer lists each file under its own heading. A single path
-is the same register with one file in it.
+The files are one register. A binding, a supplement citation, the trail
+and `spec rename` reach a section in either file by its anchor, and an
+anchor is unique across all of them, so moving a section from one file
+to the other keeps its name, its bindings and its trail. The primer
+lists each file under its own heading. A single path is the same
+register with one file in it.
 
 Not every file need be published. A project that publishes its claims
 and keeps its house rules to itself says which files a reader can see:
@@ -329,10 +337,9 @@ rendered into the book.
 A slug is a name, and a section can outgrow it: reverse what a section
 says and its slug may now say the opposite. The slug is written in the
 spec's heading, in its links and in its bare `#slug` references, in
-every sidecar that binds the section or names it in a mark's body, a
-derived edition's included, in an edition's `@omit` marks, in supplement
-citations and the related-work register's, in the trail's heading and in
-the backfill ledger, so renaming it by hand means finding all of them.
+every sidecar that binds the section or names it in a mark's body, in
+supplement citations and the related-work register's, and in the trail's
+heading, so renaming it by hand means finding all of them.
 `quirework spec rename OLD NEW` renames it in every one, and refuses
 before writing anything if it cannot: a new name already in use, an
 anchor that is not one, a unit's own section moved to another unit. A
@@ -693,192 +700,6 @@ the sections rewritten around a summary left as it was, and
 `specsummary.staged_unrevised_openings()`, the openings
 ([section summaries](#section-summaries)).
 
-### Backfilling a trail
-
-A spec that grew before it had a trail needs its history read, and a
-corpus of hundreds of sessions is too much for a strong model to read
-whole. `spec trail backfill` splits the work by what it costs. A cheap
-model reads each session once and flags every turn of yours that might
-have shaped any section. A strong model then takes one section at a
-time, reads everything flagged for it oldest first, and decides. Reading
-a session costs the same whether it is read for one section or for all
-of them, which is why each session is read once, against the whole list.
-
-```toml
-[manuscript]
-spec_trail = "private/spec-trail.md"
-spec_trail_leads = "private/spec-trail-leads"
-```
-
-`backfill plan` writes each session as a packet: your turns, numbered
-and stamped as `provenance show` gives them, each with the end of the
-reply it answered, so a bare "yes" can be read as the acceptance it was.
-It then writes a run plan that hands the packets to readers, one seat
-per batch, so no reader's context grows from one batch to the next. A
-reader is handed the menu, any `--material` and its packets as files,
-never as text in its prompt, and writes its answer to a file,
-`drafts/read.md`, in parts, one session's lines at a time, so it runs
-with the `write` tools. A harness can cut text pasted into a prompt
-without saying so, and a file is evidence only if the reader read it:
-its receipt counts, from the reader's own tool calls, the files it read
-in full (`supplied_files_read`), and warns of any it did not. A batch is
-bounded by estimated tokens (`--budget`) and by your turns (`--turns`,
-80 by default), because a reader's thinking grows with the turns it
-answers for, and each of its responses stops at its model's output
-limit. An answer written in parts no longer has to fit in one response,
-but no pass has yet measured how a reader spreads its thinking across
-its writes, so the cap stays. Short turns, such as red-pen marks, fill a
-token budget with more turns than a reader can answer. A session longer
-than `--turns` is read in parts of nearly equal length, one part to a
-seat. A part's packet says which turns it holds, and its turns keep
-their numbers. The plan names every session it hands out in parts. The
-run engine runs the plan, and continues it after a quota stop. Without
-`--out`, the plan takes a new directory in the project's private state,
-named for the day and the model, with a suffix for a second pass the
-same day. It prints the sessions by harness, the whole cost including
-each seat's menu, any session with neither a start time nor a recorded
-date (sorted first), and the prepare, start and import commands with
-their real paths. A Gemini review and a red-pen round log no times but
-record their date, and take their place by it. A red-pen round's packet
-opens by saying what its parts are, since only some of each mark is your
-words. A review-notes entry compares your copy of a block with the block
-rebuilt from source when the round was archived. A copy built by an
-older renderer held more than that rebuild, such as headings and notes
-agents had written, so the packet warns that those can show up among
-your "+ now" lines. A round records the book revision it was matched
-against, and the packet leaves out any "+ now" line the book's source
-already held at that revision, since such a line was not written in the
-round. It says how many it left out, or that git could not read the
-revision. A comment's file and line are where the archive matched its
-anchor, and a one-word anchor can match the wrong place, which the
-packet also says.
-
-`backfill import RECORD` reads each answer from the file its reader
-wrote, checks each flag against the corpus and keeps it in the ledger: a
-turn that is not yours, or a slug the spec does not have, is dropped and
-reported with its reason. A session whose reader did not say it finished
-is left for the next plan to hand out again. An answer imported by hand
-is the reply, and so is one in a record planned before readers wrote
-files. A reader that wrote no answer file has no answer: the run engine
-banks no turn without the file it names, so the turn stays pending with
-its session, and import says so, with the engine's reason.
-
-A plan hands out accepted sessions, and import checks each flag against
-the session's newest capture, as the trail reads it. That capture can
-still be pending review. A session that grew after the plan has a newer
-capture waiting, and a branch that has not accepted a session has only
-its pending one. Import records such a read anyway, because it finds
-each flagged turn by when it was logged, or by its words where nothing
-logs a time, wherever the turn sits now. It also marks the read: each
-read records under `capture` whether its capture was `accepted` or
-`pending`, and import names every session it checked against a pending
-one.
-
-Import says when a reader was cut off: an answer that stops partway
-through a line, in its file or its reply, with sessions left unfinished,
-is reported with the seat's output and thinking tokens. Those sessions
-are handed out again by the next plan; give them fewer turns per seat.
-The turn cap lowers this risk and cannot remove it, because thinking
-depends on what the turns hold: one dense session can use up a reader's
-room alone. Plan it again with a lower `--turns`, and it is read in
-parts.
-
-A read records which turns its packet held: each by the time it was
-logged, or by its words in a source that logs no times, never by its
-number. Numbers move. When the reader learns a new kind of turn, such as
-an answer you picked from a question's options or a prompt you typed
-while the model worked, that turn joins your turns and every later turn
-moves up one. A session counts as read once its reads cover every turn
-it holds now, so the next plan hands out only the turns no reader saw:
-the rest of a session read in parts, or the few turns a session gained
-after its read, in one packet that names them, each with the end of the
-reply it answered. A read recorded before reads kept their turns is
-matched to the reader it ran on, by how many turns it counted and where
-it put the turns it flagged. A read no reader fits vouches for no turn,
-and the plan says its session is read whole again. Named sessions
-(`--session ID`) are planned the same way, and `--reread` hands out
-every turn of the sessions a plan takes. `backfill status` counts the
-sessions read only in part and their unread turns.
-
-Import holds any seat whose receipt carries a warning, records nothing
-it read, and exits nonzero, so a warning reaches you rather than the
-ledger. A file the reader did not read in full is such a warning. The
-session bus an Antigravity reader signs in through is not: its receipt
-names it as a fact of the launch (the [workflow guide](workflows.md)
-describes the jail), and import records it on the seat. Import then
-prints each seat's share of flagged turns and warns about a seat with
-many turns and almost no flags. A flag count cannot tell a reader that
-skipped from one whose sessions held nothing, so a reader closes each
-session with an `about` sentence on what it was, written from turns it
-had to read. A warned seat lists each session's title, which the reader
-never saw, beside that sentence, and a mismatch or a missing one is the
-mark of a skipped packet. It ends with the pass as a whole: sessions
-read, models, flags by confidence, and sessions with no flag. A session
-with no flag is not suspect by itself; a turn can matter only beside
-another session, such as the unrelated thread in which a question is
-asked as a control.
-
-`backfill SLUG` lists a section's candidates oldest first: what each
-reader flagged, and the turns before the commits that changed the
-section. A reader names the section it thinks fits, so a turn that fits
-two can reach only one of them; `--also OTHER` adds what readers flagged
-for a neighbouring section, marked with its slug. The list notes two
-kinds of copy before you rule on either: a turn you sent twice, saying
-which copy drew the reply, and a turn captured twice, when a resumed
-session repeats the history it inherited under a new id. `--read` prints
-each candidate whole, after the end of the reply it answered, cut as a
-packet cuts it. A bare "yes, go" means only what that reply proposed, so
-ruling on one needs the reply, and a section with sixty candidates would
-otherwise take sixty `show` commands.
-
-A commit leads to the session that made it only where that session's
-model wrote the commit's subject, in the command, the message file or
-the reply reporting it; a session that saw the subject in a `git log`
-listing read about the commit and did not make it. A commit's quote is
-matched whatever quotation marks either side used. A quote of fewer than
-four words is looked for only in the session that made its commit, since
-"agreed" is in half the corpus. `trail suggest SLUG --diff` adds what
-each commit changed in the section, which tells you which paragraph a
-session's turns went into.
-
-A candidate the strong model keeps becomes a breadcrumb through
-`trail add`; one it drops is recorded with
-`backfill reject SLUG --session ID --turn N --reason "…"`, so no later
-pass pays to read it again. A section's whole ruling can go through
-`backfill rule SLUG FILE` instead, one JSON line per candidate:
-
-```
-{"keep": "correct", "session": "0badc0de", "turn": 3, "note": "Refuses speed."}
-{"reject": "Placement, not the claim.", "session": "0badc0de", "turn": 1}
-```
-
-Every line is checked before anything is written, so a mistake leaves
-the section as it was rather than half ruled. Only this step drops a
-candidate. A flag is a lead, never a breadcrumb, and the ledger is as
-private as the trail: its reasons paraphrase your turns.
-`backfill status` says how many sessions are read and which sections
-have candidates left; its counts are the readers' flags, and a section's
-list adds the turns its commits lead to.
-
-Ruling is the thorough route and the expensive one, and a trail is
-useful without it. A flag nobody has kept or rejected is a lead, and a
-section's trail reads its leads beside its breadcrumbs. Where a ledger
-holds any, `spec trail SLUG` ends on one line counting them, and
-`spec trail SLUG --leads` lists them after the breadcrumbs, oldest
-first: each turn's date, session and number, every reader's flag on it
-with its kind, confidence and reason, and the `provenance show` that
-opens it. Only the leads a reader flagged with high confidence are
-listed, unless `--all` asks for every one. A reader is told so, and
-asked to give high confidence only where your own words change, settle
-or reject what a section holds, medium where a turn bears on a section
-without showing whether it changed it, and low where it only touches the
-subject. `spec trail --unit U --leads` does the same for each section a
-unit binds. Whoever reads the trail judges a lead in context, and can
-still keep it with `trail add` or reject it with `backfill reject`,
-which takes it out of the count. A lead stays a reader's guess, never a
-breadcrumb. The turns a section's commits lead to are not leads here;
-the section's worklist lists those.
-
 ## 3. Marks
 
 Marks are HTML comments, and they live in a sidecar beside the prose
@@ -921,9 +742,6 @@ conventional ones:
 - `@todo`: open work.
 - `@figure(name)`: a note about a plate.
 - `@see(slug)`: a pointer into book-wide review notes.
-- `@omit(slug)`: in a derived edition's sidecar only, a spec section the
-  edition leaves out, and the reason, as its body (see Derived editions
-  below).
 - `@count(phrase)`: a spelled-out chapter count in this chapter that
   counts something else. `spec units --check` warns when a phrase such
   as "twelve chapters" differs from the book's own count, since an
@@ -1047,105 +865,44 @@ figure_type_floor_pt = 7.4
 ## 5. Procedures
 
 A procedure is a playbook an AI companion reads and follows. Quirework
-supplies tools for its mechanical steps, but it does not execute the
-procedure as a whole. Procedures live in a directory of the project's
-choosing:
-
-```toml
-[sops]
-root = "procedures"
-catalog = "procedures/catalog.json"
-skill_prefix = "nb-"
-```
-
-Files directly under that root are procedures, and so are the ones in
-`workflows/` and `protocols/`: all three are discovered, and every
-command that resolves a procedure by name looks in all three. The
-directories are a filing convention for a reader. What makes a file a
-shared fragment rather than a procedure is its opening `# SOP fragment`
-heading, which is checked against the `kind` its catalog entry declares,
-so a fragment filed anywhere is still a fragment and a procedure filed
-under `protocols/` is still a procedure. A procedure declares its own
-one-line purpose in a marker:
+supplies tools for its mechanical steps, and leaves the procedure itself
+to the project: a Markdown file wherever the project keeps them, with
+its own name and its own headings.
 
 ```markdown
 # Tidy the notebook
 
-<!-- @skill: Tidy a small notebook before filing it. -->
-
-Read the two sections, fix the wrapping, and stop.
+Read the two sections, fix the wrapping with `quirework text wrap`, and
+stop.
 ```
 
-The catalog is the discovery graph. Every procedure file must appear in
-it and every entry must have a file, so neither can quietly rot:
-
-```json
-{
-  "version": 1,
-  "families": [
-    {"id": "tidy", "label": "Tidy", "question": "What needs straightening?"}
-  ],
-  "entries": {
-    "tidy": {"family": "tidy", "kind": "procedure", "skill": true,
-             "requires": ["care"], "mechanics": ["quirework text wrap"],
-             "followups": [], "note": ""},
-    "care": {"family": "tidy", "kind": "protocol", "skill": false,
-             "requires": [], "mechanics": [], "followups": [], "note": ""}
-  }
-}
-```
-
-`skill` decides whether the procedure gets its own generated route, and
-it is required rather than inferred. Adding a file is not a decision, so
-a procedure with no `skill` line fails validation until someone records
-one; that is what stops a skill list growing to a size nobody chose.
-`false` is a normal answer: the procedure stays discoverable through
-`sop list` and `sop NAME` without occupying a slot in every companion
-session's skill list. A `kind: protocol` fragment can never take a
-route, and asking for one is an error.
-
-`requires` is reading a procedure depends on and is traversed into a
-deduplicated reading order; `followups` is work that a result might
-justify and is deliberately never traversed. `quirework sop list` groups
-by family, `sop explain NAME` prints the reading order with its word
-count, and `sop skills --target both` generates thin Claude and portable
-routes so a companion can be pointed at a procedure by name. The
-generated routes name the project's own guide, which
-`sops.operator_guide` sets.
-
-Every route also defines two start words, which decide whether the
-companion waits after presenting its plan. A request whose first word is
-`go` is carried through. `discuss`, or no start word at all, stops once
-the plan is shown and before any model run, sub-agent or commit, so a
-bare route never spends what the author has not seen. The plan is shown
-as concretely as that allows: a frozen run record that has not started,
-or an edit left uncommitted. The stop is the default because the two
-misreadings cost different amounts: taking `go` for `discuss` costs a
-round-trip, and the reverse costs a run nobody approved. A start word
-stands alone, so `/qw-tidy go: the attic notebook` starts at once, while
-`/qw-tidy go through the attic notebook` is an ordinary request and
-waits. Claude routes add an `argument-hint`, so the words show while the
-route's name is typed; portable routes carry them in their prose. A
-route open to implicit invocation keeps the words for a human's request
-and has no stop when the assistant invokes it unasked.
-
-A long procedure is often read for one of the things it covers.
-`sop show NAME --outline` lists its headings, and `--section TITLE`
-prints one section with its subsections, verbatim. The option repeats,
-and a title used twice is named by its path, `'One page > Checks'`. When
-the procedure already knows what a kind of request needs, it says so in
-a marker, one per mode:
+The companion's own skill mechanism is what lets you name a procedure in
+conversation. Write a short skill that points at the file. For Claude
+Code it goes in `.claude/skills/nb-tidy/SKILL.md`, and for Codex and
+other agents in `.agents/skills/nb-tidy/SKILL.md`:
 
 ```markdown
-<!-- @mode one-page: Choosing a pass; One page -->
+---
+name: nb-tidy
+description: "Tidy a small notebook before filing it."
+disable-model-invocation: true
+argument-hint: "[discuss|go] [target and notes]"
+---
+
+Read `procedures/tidy.md` in full, then follow it.
+
+If the request opens with `go`, state the plan and carry it through.
+Otherwise show the plan and stop: start no model run and commit nothing
+until the author answers.
 ```
 
-`sop show NAME --mode one-page` then prints the procedure's opening
-(everything before its second heading) followed by those sections, and
-the generated route lists the modes. A reader handling a one-page tidy
-reads two sections and the goal, not the whole notebook procedure. The
-catalog check resolves every declared section, so renaming a heading a
-mode names fails the gate rather than the next reader.
+`disable-model-invocation` keeps the companion from starting the
+procedure on its own, and `argument-hint` shows the words that start it.
+The stop is worth keeping as the default, because the two misreadings
+cost different amounts: stopping when the author meant `go` costs a
+round-trip, and starting when they did not costs a run nobody approved.
+A procedure that needs another one read first says so in its opening
+lines.
 
 Personas are perspectives and instruments are questions, kept separate
 so either can vary alone. A persona is one JSON file per profile under
@@ -1199,112 +956,7 @@ optional fields are read only by a self-driven read, which the
 writes for each chapter, and `orientation_ask`, an ask the seat reads
 before the book.
 
-## 6. Derived editions
-
-A derived edition retells the book for another reader or in another
-form: a memo for a manager, a version for young readers, the book as
-poems. The canon stays the master. An edition is made from it and never
-feeds back into it.
-
-Each kind of edition is a procedure, `variant-KIND.md`, beside a shared
-`variant-common.md` that says what every edition keeps. Both carry a
-`## Blind-draft brief` section, which is the text the drafters are
-handed: the shared one holds the voice rules, the kind's own describes
-its reader. `quirework publish variant` lists the kinds and
-`publish variant KIND` prints one's procedure.
-
-`quirework publish variant build KIND` fetches blind drafts into
-`variants/KIND/_raw/`, one per chapter. Each drafter reads the whole
-book with every mark stripped, in a seat of a run with no tools and no
-project files around it, so it retells the book as an outside reader
-would. Any harness the run engine drives can draft. The variant policy
-says which, for every kind or for one:
-
-```toml
-# config/variant-policy.toml, named by publish.variant_policy
-default_model = "opus"
-default_effort = "high"
-
-[kinds.poems]
-harness = "codex"
-model = "gpt-sol"
-```
-
-An edition that is one piece rather than a book, such as a memo, is
-drafted whole. `shape = "document"` in its kind's table gives it one
-seat, which reads the book and retells all of it as a single document
-with `##` sections, into `_raw/document.md`. Its brief then describes
-the whole document's reader and form, not a chapter's.
-
-An edition drafted by chapter may have no place for some of the book's
-pages, as a retelling for young readers has none for a back cover.
-`omit = ["back-cover"]` in its kind's table names them by file name, and
-a build then drafts none of them and says so. A name that matches no
-chapter is refused.
-
-`--harness`, `--model` and `--effort` override the policy for one build.
-The plan and its record stay in the project's private state, outside the
-checkout. Each draft comes in with an entry in `_raw/receipts.json`: the
-harness, the model asked for and the model that answered, the effort,
-the price where the harness reports one, and the run and seat it came
-from. A seat that has not answered, or that carries a warning, stays out
-of `_raw/`, and the build prints the commands that reconcile its run and
-import what it then finishes, `publish variant import KIND RECORD`.
-`--plan-only` writes the plan and prints those commands without starting
-it, and `--only` redrafts the chapters it names, leaving every other
-draft and receipt as it was.
-
-The drafts are what a model wrote, so `text wrap` never reflows them.
-The edition is composed from them by the procedure: each draft read
-against the spec, then the documents written beside them with a
-`_quarto.yml` of the edition's own. A book-shaped edition lists its
-chapters as the book does. An edition that is one document is a plain
-Quarto project:
-
-```yaml
-project:
-  type: default
-  render:
-    - memo.qmd
-format:
-  html: default
-  typst: default
-```
-
-A composed edition answers to the same spec as the canon. Each of its
-documents may keep a marks sidecar, `_marks/STEM.md` beside it, whose
-headings mirror the document's as a chapter's sidecar does. `@bind`
-names a section the document carries, and `@omit` a section the edition
-leaves out, with the reason:
-
-```markdown
-## Why the kettle matters
-
-<!-- @bind(kettle-signal) -->
-<!-- @omit(cooling-asymmetry) A memo to the buyer has no room for the physics. -->
-```
-
-`spec notes bind --slug kettle-signal` then lists the chapter and every
-edition that carries the commitment, so changing it tells you every
-artifact that has to change with it. An edition's unit is named
-`KIND/STEM`, so an edition's `opening` is never taken for the canon's,
-and a trail or a backfill menu only ever hears of the canon.
-`spec notes --check` holds an edition's sidecars to the chapter rules,
-refuses an `@omit` with no reason or outside an edition, and lists as an
-advisory each section the canon binds that an edition neither binds nor
-omits.
-
-Once an edition has its `_quarto.yml`, `publish build` renders it after
-the book, through the same three stages, into
-`build/variants/KIND/book/_site/`, in the formats it declares. Quarto
-never runs in the edition's directory, so nothing collects there to be
-ignored. `--edition KIND` renders that edition alone and `--no-editions`
-the book alone. An edition keeps its documents at its top level, beside
-its `_quarto.yml`, and embeds a figure as a chapter does, as
-`illustrations/NAME.svg`. The figure comes from the book's own gallery,
-so the same source draws it in every edition that shows it.
-
-## 7. Checks of your own
+## 6. Checks of your own
 
 `checks.command` names a function in the project's package, and
 `quirework dev check` runs it. That is where a book's own rules live:
@@ -1315,13 +967,12 @@ also checks that `quirework text wrap` would change no Markdown file, so
 wrapping a chapter to fit one edit never reflows the rest of it. The
 wrapper leaves a saved run record alone only when `runs.evidence_roots`
 names its directory, so declare where a room or a review keeps its
-records before you wrap anything the check names. An edition's blind
-drafts need no declaration. `text.modes` maps paths to formatting modes,
-so a project can wrap its guides at 72 columns and keep its chapters one
-sentence per line; `text.classifier` selects a function instead, for a
-rule a glob cannot say.
+records before you wrap anything the check names. `text.modes` maps
+paths to formatting modes, so a project can wrap its guides at 72
+columns and keep its chapters one sentence per line; `text.classifier`
+selects a function instead, for a rule a glob cannot say.
 
-## 8. A site instead of a book
+## 7. A site instead of a book
 
 A site of long-lived posts, such as a blog built by Hugo, adopts the
 same layers with three differences. Its units are pages rather than
@@ -1404,9 +1055,9 @@ this part.
 ## Where to go next
 
 - [examples/side-quest](../examples/side-quest): a complete book that
-  followed this guide, with every layer above adopted, three derived
-  editions among them, and the sessions it was written in. Read its
-  `quirework.toml` beside this page, and its published editions at
+  followed this guide, with every layer above adopted, and the sessions
+  it was written in. Read its `quirework.toml` beside this page, and the
+  published book at
   [quirework.com/examples](https://quirework.com/examples/). AI wrote it
   to test the tool, and no person reviewed its prose, so read it for the
   layers, not the writing.

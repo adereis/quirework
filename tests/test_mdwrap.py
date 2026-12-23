@@ -549,44 +549,37 @@ def test_evidence_paths_are_read_from_the_project_root(tmp_path):
 
     outer = tmp_path / "tool"
     book = outer / "examples" / "demo-book"
-    record = book / "variants" / "manager" / "_raw"
+    record = book / "reads" / "manager" / "_raw"
     record.mkdir(parents=True)
     (outer / "pyproject.toml").write_text("[project]\nname = 'tool'\n")
     draft = record / "opening.md"
     draft.write_text("A draft the model wrote, kept exactly as it wrote it.\n")
 
-    settings = {"runs": {"evidence_roots": ["variants/manager"]}}
+    settings = {"runs": {"evidence_roots": ["reads/manager"]}}
     with project_scope(Project.from_settings(book, settings)):
-        assert mdwrap.project_relative(str(draft)) == "variants/manager/_raw/opening.md"
+        assert mdwrap.project_relative(str(draft)) == "reads/manager/_raw/opening.md"
         assert mdwrap.classify(str(draft)) == "skip"
         guide = book / "AGENTS.md"
         guide.write_text("A guide, wrapped like one.\n")
         assert mdwrap.classify(str(guide)) == "column"
 
 
-def test_an_editions_blind_drafts_are_evidence_without_a_declaration(tmp_path):
-    """A draft is what a model wrote, wherever the editions root is.
+def test_the_guide_s_rule_keeps_an_old_edition_s_drafts_verbatim(tmp_path):
+    """The removed `publish.variants` kept them so. The rule the guide gives in
+    its place is read from the guide and applied."""
+    import tomllib
+    from pathlib import Path
 
-    The edition composed beside it, its sidecars and its operator notes are
-    the author's and wrap like any other file of their kind.
-    """
     from quirework.project import Project, project_scope
 
-    book = tmp_path / "harbour"
-    edition = book / "editions" / "children"
-    (edition / "_raw" / "deep").mkdir(parents=True)
-    (edition / "_marks").mkdir()
-    settings = {"publish": {"variants": "editions"}}
-    with project_scope(Project.from_settings(book, settings)):
+    guide = Path(__file__).parents[1] / "docs" / "configuration.md"
+    after = guide.read_text(encoding="utf-8").split("## Removed in 0.5.0", 1)[1]
+    rule = tomllib.loads(after.split("```toml\n", 1)[1].split("```", 1)[0])
+    edition = tmp_path / "editions" / "children"
+    with project_scope(Project.from_settings(tmp_path, rule)):
         for rel in ("_raw/tides.md", "_raw/deep/tides.md"):
             assert mdwrap.classify(str(edition / rel)) == "skip", rel
-        assert mdwrap.classify(str(edition / "_marks" / "tides.md")) == "column"
         assert mdwrap.classify(str(edition / "_fidelity.md")) == "column"
-        assert mdwrap.classify(str(edition / "tides.qmd")) == "sentence"
-        # A folder called _raw anywhere else is not an edition's.
-        assert mdwrap.classify(str(book / "_raw" / "tides.md")) == "column"
-    with project_scope(Project.from_settings(book, {})):
-        assert mdwrap.classify(str(edition / "_raw" / "tides.md")) == "column"
 
 
 def test_an_answering_no_ends_its_sentence():

@@ -608,6 +608,38 @@ def test_an_entry_the_reader_cannot_read_stops_it(tmp_path):
         kindle.parse(path)
 
 
+@pytest.mark.parametrize(
+    "old, new, says",
+    [
+        ('class="noteText"', 'class="annotationText"', "10 piece"),
+        ("The whistle is a signal,", "<p>One.</p><p>The whistle", "'The whistle not"),
+        ('<div class="noteText">\nspout\n</div>', "", "without the words"),
+        ('<div class="sectionHeading">\n2', '<h2 class="part">\n2', "'2 Cooling'"),
+        ("spout\n</div>", 'spout</div><div class="noteText">lid</div>', "'lid'"),
+        ("</div></body></html>", "", "cut short"),
+    ],
+)
+def test_an_export_in_a_changed_format_is_refused_whole(tmp_path, old, new, says):
+    """Amazon controls the format. Read as far as it was understood, an export
+    in another one would be archived with marks or words missing."""
+    path = _export(tmp_path)
+    assert old in path.read_text()
+    path.write_text(path.read_text().replace(old, new))
+    with pytest.raises(ValueError) as refused:
+        kindle.parse(path)
+    assert says in str(refused.value)
+    assert "No mark was taken from it" in str(refused.value)
+
+
+def test_words_in_another_encoding_are_never_guessed_at(tmp_path):
+    path = _export(tmp_path)
+    path.write_bytes(path.read_text().replace("spout", "caf\u00e9").encode("latin-1"))
+    with pytest.raises(ValueError, match="not UTF-8 text"):
+        kindle.parse(path)
+    path.write_bytes(b"\xef\xbb\xbf" + _export(tmp_path).read_bytes())
+    assert len(kindle.parse(path).marks) == 10, "a byte order mark is no text"
+
+
 # --------------------------------------------------------------------------- #
 # finding a highlight in the manuscript
 # --------------------------------------------------------------------------- #

@@ -175,8 +175,8 @@ def book_chapters(stage: Path) -> list[str]:
 def is_book(stage: Path) -> bool:
     """Whether a Quarto project is a book: it says `type: book`, or has `book:`.
 
-    A derived edition need not be one. A memo renders as a plain project of
-    one document, and the code that rewrites a book's reading order has
+    A manuscript need not be one. A memo renders as a plain project of one
+    document, and the code that rewrites a book's reading order has
     nothing to rewrite there. Either sign makes a book, so a book whose
     `book:` block is missing still fails as a book rather than passing as a
     plain project.

@@ -25,15 +25,11 @@ noncanonical_roots = ["scratchpad"]
 [publish]
 figures = "manuscript/sections/illustrations"
 build = "build"
-variants = "variants"
 
 [sops]
-root = "procedures"
-catalog = "procedures/catalog.json"
 personas = "profiles"
 instruments = "questions"
 panels = "panels"
-skill_prefix = "notebook-"
 ```
 
 `[manuscript]` describes what is written: where the source is, how its
@@ -129,7 +125,7 @@ never ask git. `spec summary` prints the summaries, and the primer and
 page. Quirework reads it and never writes it. It takes from it the faces
 `publish fonts` checks and the text block `figures --check` measures
 type against, and it names the file when figure numbers disagree across
-editions, since its numbering rule is one place they are set.
+formats, since its numbering rule is one place they are set.
 `publish.figure_fonts` lists font files that every staged figure carries
 as subsets, so a figure shown as an image is lettered in the book's face
 on a device that lacks it; the [authoring guide](authoring.md#4-figures)
@@ -150,30 +146,13 @@ off: no command reads or writes one, and the primer shows no counts. The
 [authoring guide](authoring.md#the-specs-trail) says what a breadcrumb
 holds and when one is added.
 
-`manuscript.spec_trail_leads` names the directory of the backfill
-ledger: what cheap readers flagged in each session, and what the ruling
-reader rejected. It requires `manuscript.spec_trail`, and is created on
-first use. Keep it with the private material, since its reasons
-paraphrase the corpus. The packets a backfill plan writes hold corpus
-text, so they go outside the checkout or under `build/`, like run
-records.
-
 `project.scratchpad` and `project.private` document the two
 non-publishing spaces. Session capture also skips any session whose
 recorded working directory is inside `project.scratchpad`, so workshop
 seats and experiments run there are never swept into the corpus.
 `manuscript.noncanonical_roots` tells checks which working paths have no
 authority. `manuscript.supplements` names reader-facing collections
-outside the canon. `publish.variants` names the root for derived
-editions, and `publish build` renders each one composed there into
-`<publish.build>/variants/KIND/book/_site`.
-
-`sops.root` names the procedure directory, so a project can call it
-`procedures` or anything else; discovery and reading both follow the
-setting. `sops.operator_guide` names the project's own guide in every
-generated skill, for a project whose guide is not `AGENTS.md`. Setting
-it to an empty string leaves the generated skills pointing only at the
-procedure itself.
+outside the canon.
 
 ## Manuscript formats
 
@@ -315,15 +294,7 @@ what that unit touches: its own spec whole, and the shared sections it
 binds.
 
 One trail serves the whole register, because breadcrumbs are kept by a
-section's full name. `spec trail why-the-lamp-turns/thesis` reads one,
-and `spec trail suggest` follows the history of whichever file holds the
-section. Where the section came into that file by a move, the history
-goes on in the file the commit before kept it in, found through that
-commit's configuration, and the commit that only moved it is no lead.
-Where that configuration cannot be read, only the file holding the
-section today needs a place in the moved paths, so a spec file created
-later does not cut the history short; a history that still cannot be
-placed ends with the reason beside the commits already found.
+section's full name. `spec trail why-the-lamp-turns/thesis` reads one.
 
 ###### Related work
 
@@ -507,7 +478,7 @@ Publishing backends
 default, stages a book and renders the formats its Quarto file lists,
 any of HTML, a Typst PDF, EPUB and DOCX, and every other `publish`
 command is built on that staging: figures, fonts, red-pen copies, reader
-packets, derived editions and chapter comparisons.
+packets and chapter comparisons.
 
 `hugo` builds a site with its own Hugo configuration:
 
@@ -536,9 +507,9 @@ built on Quarto staging stay refused, as they are on a Hugo site.
 
 ### Several targets
 
-A project may publish more than one thing: a book in its editions, and
-the site that serves them. Each is a target with its own table, and
-`[publish]` keeps what they share:
+A project may publish more than one thing: a book, and the site that
+serves it. Each is a target with its own table, and `[publish]` keeps
+what they share:
 
 ```toml
 [publish]
@@ -582,9 +553,9 @@ quirework publish build book --to html   # arguments follow the target they are 
 ```
 
 A project has at most one Quarto target, since the Quarto commands
-(figures, fonts, red-pen copies, packets, editions, comparisons) all
-work on its one staging. They run as that target sees the project, and
-are refused by name where no target is Quarto.
+(figures, fonts, red-pen copies, packets, comparisons) all work on its
+one staging. They run as that target sees the project, and are refused
+by name where no target is Quarto.
 
 ## Configuration layers
 
@@ -869,7 +840,9 @@ session resumed under a new id is captured again under that id, and
 accepting both captures is safe: the metrics and the cold-read count
 their shared conversation once (see "Reading the corpus").
 `coldread triage` sorts the pending captures by whether they edited the
-work.
+work. A web conversation edits nothing, so it is listed below the others
+with the files that wait, a rendering added to an accepted conversation
+among them.
 
 `reject` deletes a pending capture, or drops an accepted session from
 this ledger, and lists the session in the ledger's
@@ -1226,8 +1199,7 @@ and `coldread status` names the capture that reads it. It decides this
 among one run's sources, so a session stays in a run whose question its
 copy is not asked. No render changes, so no cached report is read again.
 Search, `show`, the catalog and the trail still read each capture whole,
-as files of the corpus; the trail's backfill notes a turn captured
-twice.
+as files of the corpus.
 
 Recent Claude Code releases record on each assistant turn the reasoning
 effort it asked for, and Codex records it on each turn's context. The
@@ -1254,14 +1226,14 @@ book, one file per round. `publish kindle notes` writes the highlights
 and notes on your own Kindle copies there too, one file per export,
 holding only the marks no earlier export of that copy held. Declared,
 each round also reads as a session of your turns, one per mark, named
-`redpen-` and its file name, so `show`, the trail and its backfill reach
-words you typed on the page as well as in a conversation. Search, its
-semantic index and `provenance input` read only your own words in a
-mark: a note, a review-notes block you rewrote, text you inserted in a
-tracked edit, and never the book text a mark quotes or highlights. A
-round records the day of each mark and no time of day, so a breadcrumb
-names the mark by its number. Nothing joins by default: the archive is
-private, and an undeclared one stays out.
+`redpen-` and its file name, so `show` and the trail reach words you
+typed on the page as well as in a conversation. Search, its semantic
+index and `provenance input` read only your own words in a mark: a note,
+a review-notes block you rewrote, text you inserted in a tracked edit,
+and never the book text a mark quotes or highlights. A round records the
+day of each mark and no time of day, so a breadcrumb names the mark by
+its number. Nothing joins by default: the archive is private, and an
+undeclared one stays out.
 
 `publish.reader_notes` names where `publish kindle notes` keeps the
 highlights and notes made on a copy for anyone but you, as
@@ -1290,13 +1262,12 @@ verbatim, such as a comment carried onto a later sheet, and each must
 occur there. Declared, each round reads as a session named `rulings-`
 and its file name, one author turn per item with what the sheet
 presented as the text it answered, and your notes as a last turn. So
-`show`, the trail and its backfill reach your rulings as they reach your
-marks. The sheet records one time for the whole ruling, so a breadcrumb
-names an item by its turn number; the round takes its place in date
-order by the day it was ruled. Text is kept as you wrote it, except that
-line endings become `\n` and space ending a line is dropped, so a
-project that formats its Markdown leaves the file alone. Nothing joins
-by default.
+`show` and the trail reach your rulings as they reach your marks. The
+sheet records one time for the whole ruling, so a breadcrumb names an
+item by its turn number; the round takes its place in date order by the
+day it was ruled. Text is kept as you wrote it, except that line endings
+become `\n` and space ending a line is dropped, so a project that
+formats its Markdown leaves the file alone. Nothing joins by default.
 
 Declared, a ruling also counts as your input wherever the corpus counts
 it. Keyword and semantic search and `provenance input` read your
@@ -1486,10 +1457,7 @@ monthly file: the command, the project root, the exit status, how long
 it took, and the version that ran. Command ARGUMENTS ARE NOT RECORDED.
 `quirework provenance search` takes a phrase out of the author's own
 notes, so a file that accumulated arguments would become a private
-corpus nobody agreed to keep. The single exception is a procedure's
-name, and only once the project has resolved it to a file under
-`sops.root`, because which procedure gets used is the question these
-records exist to answer.
+corpus nobody agreed to keep.
 
 A second kind of record is one model seat launched: by a room, a
 workshop, a review, a run or an experiment. It carries the workflow, the
@@ -1504,21 +1472,14 @@ supporting it.
 The store is per-user rather than per-project, which is the opposite of
 how run storage works and is the point: the comparison worth having is
 across the books one person writes, so the project root is a field in
-each record instead of a separate directory. `quirework usage sops`
-therefore lists, under each procedure, the projects it was read in and
-how many reads each one made, because one name can be a procedure in
-several books. Set `store` to keep a project's records somewhere else,
-which also separates them from everything else that user runs.
+each record instead of a separate directory. Set `store` to keep a
+project's records somewhere else, which also separates them from
+everything else that user runs.
 
-Three kinds of invocation are outside the count, and a report read
-without knowing that will understate them. `--help` is not use of a
-command. The `config` and `usage` groups inspect the tool rather than do
-its work. And a procedure read straight off disk never reaches Quirework
-at all. A generated skill therefore routes the companion through
-`quirework sop show NAME`, which prints the procedure verbatim and
-counts the read; a companion that opens the file anyway, or a person
-reading it in an editor, is not counted, so procedure counts remain a
-floor rather than a total.
+Two kinds of invocation are outside the count, and a report read without
+knowing that will understate them. `--help` is not use of a command, and
+the `config` and `usage` groups inspect the tool rather than do its
+work.
 
 Recording never costs a command its result. A store that cannot be
 written is reported once on stderr and then left alone for the rest of
@@ -1670,14 +1631,13 @@ and visual choices out of Quirework's implementation:
   project root, and a path ending in `/` names a directory and
   everything below it. A file split into a directory maps to the
   directory. Every command that reads an earlier revision (`spec diff`,
-  `spec trail suggest`, `spec notes --check --since`,
-  `text tells --since`, the Kindle notes' anchoring and the trail
-  backfill) reads it only for a revision whose own configuration cannot
-  be read, so a project that has always had one needs no entry. There, a
-  whole register a path cannot be placed for stops with an error naming
-  it, and a single file the map does not place is read as one that
-  revision did not have yet, with a note naming the file, since an
-  unrecorded move would read the same way:
+  `spec notes --check --since`, `text tells --since` and the Kindle
+  notes' anchoring) reads it only for a revision whose own configuration
+  cannot be read, so a project that has always had one needs no entry.
+  There, a whole register a path cannot be placed for stops with an
+  error naming it, and a single file the map does not place is read as
+  one that revision did not have yet, with a note naming the file, since
+  an unrecorded move would read the same way:
 
   ```toml
   [moved_paths]
@@ -1798,16 +1758,6 @@ and visual choices out of Quirework's implementation:
   `{root}`, `{delta}`, `{brief}`, `{report}` and `{preloaded}`, the last
   saying what the reviewer's harness already loaded into its context, so
   the frame need not ask for those files.
-- `publish.variant_policy`: who drafts each derived edition, and how.
-  `default_model`, `default_harness` and `default_effort` apply to every
-  kind, and a `[kinds.KIND]` table overrides any of `model`, `harness`
-  and `effort` for one kind. Its `shape` is `chapters`, one draft per
-  chapter, or `document`, one draft of the whole edition, and its `omit`
-  lists the chapters, by file name, that a by-chapter edition never
-  carries and so never drafts. `blind_tells` names marks of the
-  project's own that a drafter's bundle must never contain, and
-  `prompt_intro` and `document_intro` replace the opening instructions
-  of a chapter's drafter and a document's.
 - `provenance.metrics_policy` and `provenance.coldread_policy`:
   historical source classifications, explicitly selected analysis
   models, and `output_counts`, which names each collection the metrics
@@ -1822,9 +1772,7 @@ working material rather than authority, so a mark resting on one is
 reported. `runs.evidence_roots` names every directory holding saved run
 records. A project that keeps one needs only `runs.reviews`. Files
 inside a run record are never reflowed by `text wrap` and never read as
-authority, which is the guarantee these three settings buy. An edition's
-blind drafts, in `_raw/` inside each edition under `publish.variants`,
-are never reflowed either, with no declaration.
+authority, which is the guarantee these three settings buy.
 
 A supplement is one directory, declared as a table with its path and its
 role:
@@ -2035,8 +1983,7 @@ The records are per machine, in `providers/canaries.json` under the
 project's cache, because blindness is a property of the runner installed
 here. Each launch writes the record it relied on into its own receipt,
 `launch.json` or the blind receipt, so the evidence stays with the run.
-The cold-read keeps no launch receipt; it prints the canary instead. An
-edition's blind drafts run as seats of a run, with its receipts.
+The cold-read keeps no launch receipt; it prints the canary instead.
 `quirework sop blind canary` runs the canary on demand under the shared
 blind flag set, the set a command written by hand for `sop blind run` is
 proven under, and `sop blind check` reports which releases have been
@@ -2177,7 +2124,7 @@ names.
 | Schema 1 | Schema 2 |
 |---|---|
 | `book.source`, `book.chapters`, `book.quarto` | `manuscript.*` |
-| `book.spec`, `book.spec_trail`, `book.spec_trail_leads` | `manuscript.*` |
+| `book.spec`, `book.spec_trail` | `manuscript.*` |
 | `book.review_notes` | `manuscript.*` |
 | `book.references` | `manuscript.related_work`, with `related_work_shape = "prose"` |
 | `book.companion_dirs` | `manuscript.supplements`, one table per directory with a `path` and a `role` |
@@ -2186,7 +2133,6 @@ names.
 | `book.figure_type_floor_pt`, `book.figure_checks` | `publish.*` |
 | `book.grayscale_transform`, `book.grayscale_policy` | `publish.*` |
 | `book.render_policy`, `book.layout_policy`, `book.typst_template` | `publish.*` |
-| `book.variants`, `book.variant_policy` | `publish.*` |
 
 The commands moved the same way:
 
@@ -2195,12 +2141,10 @@ The commands moved the same way:
 | `book notes`, `book trail`, `book quotes` | `spec notes`, `spec trail`, `spec quotes` |
 | `book chapters` | `spec units` |
 | `book build`, `book figures`, `book fonts`, `book epubcheck` | `publish build`, `publish figures`, `publish fonts`, `publish epubcheck` |
-| `book redpen`, `book packet`, `book variant` | `publish redpen`, `publish packet`, `publish variant` |
+| `book redpen`, `book packet` | `publish redpen`, `publish packet` |
 | `book plan`, `book compare` | `publish plan`, `publish compare` |
 
-A project's own procedures, guides and generated skills name these
-commands too. Regenerate the skills with `quirework sop skills` after
-editing the procedures.
+A project's own procedures, guides and skills name these commands too.
 
 Three names in a project's own files changed with the vocabulary, since
 a site's post is no chapter and a site is no book:
@@ -2209,9 +2153,74 @@ a site's post is no chapter and a site is no book:
 |---|---|---|
 | `@ch(slug)` | `@unit(slug)` | marks, spec, supplement entries |
 | scope `book` | scope `work` | instruments, panels, run plans |
-| `--scope book` | `--scope work` | `provenance metrics`, `provenance coldread`, `spec trail backfill plan` |
+| `--scope book` | `--scope work` | `provenance metrics`, `provenance coldread` |
 
 Saved evidence keeps its words. A prepared run keeps the scope it was
 prepared with, and a cold-read report cached under the corpus scope
 `book` is read as `work` and still hits, so none is bought again. A
 committed catalog is rebuilt once, since its rows now say `work`.
+
+## Removed in 0.5.0
+
+A configuration that still sets a key of a removed feature gets a
+warning on stderr that names the file, the key and the feature. Every
+command then ignores the key and does its work, so a capture hook or a
+backup set up before an upgrade goes on saving sessions. Nothing fails
+over such a key, `quirework config check` included; delete it when
+convenient. Release 0.4.1 is the last with the features below, and a
+project that needs one can stay on it.
+
+| Feature | Commands | Settings |
+|---|---|---|
+| Derived editions | `publish variant`, `publish build --edition` and `--no-editions`, the mark `@omit` | `publish.variants`, `publish.variant_policy` |
+| Trail backfill and leads | `spec trail backfill`, `spec trail suggest` and its `--diff`, `spec trail SLUG --leads` | `manuscript.spec_trail_leads` |
+| The procedure catalog and skill generator | `sop list`, `sop show`, `sop explain`, `sop catalog`, `sop skills`, `usage sops` | `sops.root`, `sops.catalog`, `sops.skill_prefix`, `sops.operator_guide` |
+
+A project that retells its work for another reader can keep that version
+as a project of its own, with its own `quirework.toml`, spec included if
+it answers to one, and draft it as it drafts anything else. The
+`@variant` mark stays: it is a note to a person on what another edition
+should do differently, and the marks report and the red-pen copy print
+it.
+
+The blind drafts of a derived edition, under `_raw/` in the edition's
+directory, are what a model wrote, word for word. `publish.variants`
+used to keep `text wrap` off them. A project that keeps old editions
+says so itself once that key does nothing, with its own directory in
+place of `editions`:
+
+```toml
+[text]
+modes = [["editions/*/_raw/**", "skip"]]
+```
+
+A section written before its project kept a trail is filled in by hand:
+`quirework provenance search` finds the turns that shaped it, and
+`quirework spec trail add` writes the breadcrumb. The ledger a backfill
+kept stays where it is, and nothing reads or renames it now.
+
+A companion reads a procedure by its path, and a short skill of the
+project's own starts it by name; the
+[authoring guide](authoring.md#5-procedures) shows one. A skill
+`sop skills` generated tells its reader to run `sop show`, which is
+gone, so write each one again with the path in its place.
+
+Before deleting a catalog, save what a person wrote in it, since no
+procedure file holds it: each entry's note, its required reading, the
+commands it lists and the follow-ups with their conditions. This prints
+them, run from the catalog's directory:
+
+```python
+import json
+
+for name, entry in json.load(open("catalog.json"))["entries"].items():
+    print(name)
+    for field in ("note", "requires", "mechanics"):
+        if entry[field]:
+            print(f"  {field}: {entry[field]}")
+    for edge in entry["followups"]:
+        print(f"  followup: {edge['sop']}, when {edge['when']}")
+```
+
+Move what is still wanted into the opening lines of each procedure. The
+catalog, the pages generated from it and their checks can then go.

@@ -16,7 +16,7 @@ files and run commands in your project's repository. Quirework supplies
 the tools. Your companion operates them. You judge the writing and make
 the decisions.
 
-A book can use Quarto to render its editions. A site can keep its own
+A book can use Quarto to render its formats. A site can keep its own
 publisher, such as Hugo.
 
 ## Install in your project

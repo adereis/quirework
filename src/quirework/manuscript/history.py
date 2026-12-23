@@ -1,9 +1,7 @@
 """Where the spec stood at an earlier revision.
 
-Two tools ask the past the same question. `spec diff` reads every section at
-both ends of a range, and the trail's suggestions follow one section back
-through the commits that changed it. Both used to read the spec files the
-project configures now, which is right until a spec file moves: read at a
+`spec diff` reads every section at both ends of a range. Reading the spec
+files the project configures now is right until a spec file moves: read at a
 revision from before the move, today's paths name nothing, and every section
 reads as new.
 
@@ -65,14 +63,6 @@ class Spec:
     files: tuple[tuple[str, str | None], ...]
     how: str
     why: str = ""  # why the configuration could not be read, when it was not
-
-
-@dataclass(frozen=True)
-class Location:
-    rev: str
-    path: str  # repository-relative
-    first: int  # 1-based line of the section's heading
-    last: int  # 1-based line the section ends on
 
 
 def _git(top, *args):
@@ -499,12 +489,11 @@ def _back(path: str, moves: dict[str, str]) -> str | None:
     return best[1] if best else None
 
 
-def _mapped(top_, rev, prefix, only=None) -> tuple:
-    """Today's spec files placed at ``rev`` through the map of moved paths:
-    every one, or the ones in ``only``."""
+def _mapped(top_, rev, prefix) -> tuple:
+    """Today's spec files placed at ``rev`` through the map of moved paths."""
     root = current_project().root.resolve()
     out = []
-    for path in notes.spec_files() if only is None else only:
+    for path in notes.spec_files():
         today = path.resolve().relative_to(root).as_posix()
         name = (
             _back_to(top_, rev, prefix, today, "the spec file"),
@@ -515,23 +504,20 @@ def _mapped(top_, rev, prefix, only=None) -> tuple:
     return tuple(out)
 
 
-def spec_at(rev: str, top_: Path | None = None, only=None) -> Spec:
+def spec_at(rev: str, top_: Path | None = None) -> Spec:
     """Where ``rev`` kept its spec: through its own configuration, else the
     map of moved paths, else `Unplaced`.
 
-    ``only``, a list of today's spec files, narrows what the map must place
-    to the files a caller needs; a revision's own configuration always
-    answers for all of them. A spec file created after ``rev`` cannot be
-    told from one that moved where the map does not say, so the whole spec
-    of such a revision is unplaced, while one section in an older file is
-    still found."""
+    A spec file created after ``rev`` cannot be told from one that moved
+    where the map does not say, so the spec of such a revision is
+    unplaced."""
     top_ = top_ or top()
     sha = _resolve(top_, rev)
     prefix = _prefix(top_)
     files, why = _configured(top_, sha, prefix)
     if files is not None:
         return Spec(files, "configuration")
-    return Spec(_mapped(top_, sha, prefix, only), "moved paths", why)
+    return Spec(_mapped(top_, sha, prefix), "moved paths", why)
 
 
 def _sections(top_, rev, name, owner):
@@ -553,52 +539,6 @@ def sections_at(rev: str, top_: Path | None = None, spec: Spec | None = None):
         for name, owner in spec.files
         for slug, section, _ in _sections(top_, rev, name, owner)
     }
-
-
-def section_range(text: str, anchor: str) -> tuple[int, int] | None:
-    """``(first, last)`` 1-based lines of the section anchored ``anchor``."""
-    masked = notes._mask_nonprose(notes.mask_fences(text))
-    heads = [m for m in notes._HEADING.finditer(masked) if len(m.group(1)) == 2]
-    stops = notes.section_stops(masked)
-    for m in heads:
-        found = notes._ATTR_ID.search(m.group(3) or "")
-        if found and found.group(1) == anchor:
-            first = text.count("\n", 0, m.start()) + 1
-            stop = next((s for s in stops if s > m.start()), None)
-            last = (
-                text.count("\n", 0, stop)
-                if stop is not None
-                else text.count("\n") + (not text.endswith("\n"))
-            )
-            return first, last
-    return None
-
-
-def locate(slug: str, rev: str, top_: Path | None = None) -> Location | None:
-    """Where the section ``slug`` stood at ``rev``, or None when ``rev``'s spec
-    holds no such section. A unit's own section, ``unit/anchor``, is looked
-    for by its anchor in that unit's spec file."""
-    top_ = top_ or top()
-    # Only the file that holds the section today needs placing: a spec file
-    # created later has nothing to say about where this section was.
-    today = notes.spec_file_of(slug)
-    only = [today] if today is not None else None
-    for name, owner in spec_at(rev, top_, only).files:
-        for found, section, text in _sections(top_, rev, name, owner):
-            if found == slug:
-                lines = section_range(text, section.anchor)
-                if lines is not None:
-                    return Location(rev, name, *lines)
-    return None
-
-
-def body(location: Location, top_: Path | None = None) -> str:
-    """The section's text at its location, comments dropped and whitespace
-    collapsed, as `spec diff` compares sections."""
-    top_ = top_ or top()
-    lines = (_show(top_, location.rev, location.path) or "").splitlines()
-    text = "\n".join(lines[location.first : location.last])
-    return " ".join(notes._COMMENT.sub(" ", text).split())
 
 
 # --------------------------------------------------------------------------- #

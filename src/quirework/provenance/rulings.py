@@ -5,15 +5,14 @@ decisions, findings. The author chooses an option for each and may type a
 comment beside it. Those choices and comments are the author's turns, as
 much as anything said in a conversation, but the page that collected them
 keeps them in its own storage, and nothing the provenance tools read holds
-them. A trail could not point at a ruling, and a backfill reader could not
-flag one.
+them. A trail could not point at a ruling, and a search could not find one.
 
 ``archive`` writes one round's ruling as a durable Markdown file in the
 directory ``provenance.rulings`` declares, the way ``publish redpen archive``
 keeps a red-pen round. ``provenance show`` then reads each file as a session
 named ``rulings-`` plus its stem: one author turn per item, holding the item's
 label, the option chosen and the comment, verbatim, with what the sheet
-presented as the text the turn answered. The trail and its backfill reach the
+presented as the text the turn answered. The trail and search reach the
 rulings through ``show``, as they reach red-pen marks.
 
     quirework provenance rulings archive RECORD.json --name round-2
@@ -506,7 +505,7 @@ def main(argv=None):
         prog="quirework provenance rulings",
         description=(
             "Keep a review sheet's rulings as the author's turns, so the "
-            "trail can point at them and its backfill can read them."
+            "trail can point at them and a search can find them."
         ),
     )
     sub = ap.add_subparsers(dest="cmd", required=True)

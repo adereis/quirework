@@ -29,9 +29,8 @@ it in conversation, write it here in the same session.
   finds the project by `quirework.toml`.
 - The tool's guides are in `~/projects/quirework/docs`. Start with
   `authoring.md`.
-- Procedures live in `procedures/`; `quirework sop list` shows them and
-  `quirework sop show NAME` reads one. Writing or revising prose follows
-  `write-a-chapter`.
+- Procedures live in `procedures/`. Writing or revising prose follows
+  `procedures/workflows/write-a-chapter.md`.
 - Start every writing session with `quirework spec notes --primer`.
 - `quirework publish build` renders HTML, PDF (Typst), EPUB and Word
   into `build/`, never into the source.
@@ -67,12 +66,10 @@ it in conversation, write it here in the same session.
 - `manuscript/_brand.yml` makes the brand's primary color black, which
   is what keeps the PDF template's title page, headings and contents in
   black and grays rather than its default blue.
-- The HTML editions set their text in Source Sans, shipped in
+- The HTML pages set their text in Source Sans, shipped in
   `manuscript/fonts/` with its license, `OFL.txt`, and declared in
   `manuscript/_brand.yml`, which also turns off the theme's download of
-  it. So no page of the book fetches a font from anyone else. The poems
-  and the young readers' edition read the book's `_brand.yml` and
-  `fonts/` through symlinks: change the book's, never theirs.
+  it. So no page of the book fetches a font from anyone else.
 - `scratchpad/` and `private/` are ignored by git. Nothing in
   `scratchpad/` has authority.
 - A blind read uses the `blind-read` reader preset, and its readers
@@ -114,71 +111,20 @@ it in conversation, write it here in the same session.
 
 ## The note about the sample
 
-The book's first page, `manuscript/index.qmd`, is not Cy's. Neither are
-the same page in the poems and the young readers' edition, or the
-paragraph above the six-pager's heading. They are the Quirework
-repository's note about this sample: that Cy and everyone in the book
-are invented, that AI wrote all of it, and that no person reviewed its
-prose. Each note sits outside the story, in every format.
+The book's first page, `manuscript/index.qmd`, is not Cy's. It is the
+Quirework repository's note about this sample: that Cy and everyone in
+the book are invented, that AI wrote all of it, and that no person
+reviewed its prose. The note sits outside the story, in every format.
 
 - The page is `.unnumbered .unlisted`, like the back cover. It is not a
   chapter, it binds nothing, and it counts in none of the book's
   numbers.
 - Being unlisted makes it front matter, so a blind read never receives
   it, and a reader's reactions stay a reader's.
-- The memo's note counts against the six-page ceiling like the rest of
-  the PDF.
 - The house rules hold it to no em dash and US spelling. Cy's voice does
   not reach it.
 
-Change a note only when Quirework's maintainer asks, and change all four
-together.
-
-## The editions
-
-- Three derived editions, under `variants/`: a six-pager for Hedda, a
-  young readers' edition, and the book as poems. Each is made from the
-  book and answers to the same spec; the book is the master, and nothing
-  in an edition feeds back into it.
-- `procedures/protocols/variant-common.md` holds what every edition
-  keeps, which is every house rule and every pronoun rule here, and how
-  one is drafted and composed. Each kind has its own procedure,
-  `procedures/workflows/variant-KIND.md`. Drafters are named in
-  `procedures/variant-policy.toml`: Opus, except the poems, which are
-  drafted on Codex so the editions are not all one model's voice.
-- A blind draft in an edition's `_raw/` is what a model wrote and is
-  never edited. The composed edition beside it has a sidecar per
-  document that binds or omits, with a reason, every spec section.
-  `quirework dev check` holds composed editions to the em dash rule.
-- The six-pager is one narrative memo, `variants/six-pager/memo.qmd`, in
-  Cy's first person, to Hedda as "you": full paragraphs, no bullets,
-  plain headings. It proposes nothing and asks her for nothing. Six
-  printed pages is a ceiling, counted in the rendered PDF. It carries no
-  figure: Hedda was there and saw the screen, and the prose is enough.
-  "This is the long answer, given once" is the memo, and telling Hedda
-  that every name has been changed is a joke Cy takes credit for.
-- No edition has a back cover, since a back cover belongs to a book you
-  can pick up. The drafters are not asked to retell it, and no composed
-  edition carries one.
-- The young readers' edition is for readers of about ten who read well
-  and alone, and have never had a job: the same story, people, numbers
-  and doubts, no condescension, no glossary, no moral added. Where the
-  book leans on an adult thing (a manager, a one-on-one, a README, a
-  fiscal year) the sentence shows what it is, without defining it. A
-  joke that lands only for adults becomes one a ten-year-old gets, built
-  on the same fact, and the fact stays exact. Shorter chapters and fewer
-  scenes are fine if the story holds. A first draft that kept the adult
-  words was the book with its sentences split, and was not an edition.
-- The poems are one poem per chapter, light verse in real metre and full
-  rhyme, the facts exact even when the rhyme would rather they weren't:
-  a forced rhyme is better than a changed number. Each chapter has the
-  form that suits it, assigned in the poems' brief, since blind drafters
-  left to choose all reached for heroic couplets. Em's chapter holds
-  exactly one limerick; if Em needs more room than a limerick, the poem
-  around it gives it. Otto gets no pronoun in verse either, and the line
-  is rewritten until Otto fits. A line break is a line: the poems are
-  Pandoc line blocks, and `text.modes` keeps `text wrap` from reflowing
-  them.
+Change the note only when Quirework's maintainer asks.
 
 ## Cast
 

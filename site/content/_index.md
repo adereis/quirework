@@ -20,9 +20,8 @@ A long work makes commitments. A year in, they live in one chapter's
 phrasing and contradict another's. Quirework gives them a file of their
 own. Each commitment is a section with a short name, its slug, and each
 chapter's notes name the commitments the chapter carries. When one
-changes, the companion lists every chapter, post or edition that has to
-change with it, before a local edit turns into a contradiction somewhere
-else.
+changes, the companion lists every chapter or post that has to change
+with it, before a local edit turns into a contradiction somewhere else.
 
 {{< diagram name="commitment" narrow="commitment-narrow" class="draw-on-view" caption="One commitment, and every place the work carries it. When the commitment changes, `quirework spec notes bind --slug` lists them all. The circle marks the one that still says what the work no longer holds." >}}
 
@@ -57,9 +56,8 @@ holds, and what you ask for now outranks anything on it.
 
 A procedure is a file your project writes: how this work drafts a
 chapter, checks a claim, researches a source or prepares a blind read.
-Quirework catalogs them, prints the reading each one requires in
-dependency order, and generates short entry points so a companion can be
-pointed at one by name. The procedure stays the source of truth.
+It says what to read first, which commands to run and what to bring
+back, and a short skill lets you start it by name.
 
 Five patterns recur, and Quirework supplies their mechanics. What tells
 them apart is who sees what.
@@ -76,9 +74,8 @@ sources say about it. The companion follows the procedure your project
 wrote for that kind of job.
 
 {{% aside %}}
-A procedure is a Markdown file in the project. The companion opens it
-with `quirework sop show NAME`, which prints it verbatim and records
-that it was read.
+A procedure is a Markdown file in the project. A skill in the
+companion's own format points at it.
 {{% /aside %}}
 
 1. You name the aim and the scope.
@@ -113,9 +110,8 @@ so instead of claiming isolation.
 {{< diagram name="seats" caption="A run is a plan, frozen before any seat starts. Each receipt records the model the provider actually served, which can differ from the one requested." >}}
 
 Independence is the reason. A draft can be reviewed by a model that did
-not write it, a blind reader can run on a different model from the one
-that drafted the chapter, and a work's editions can be drafted on
-different models, so that they are not all one model's voice.
+not write it, and a blind reader can run on a different model from the
+one that drafted the chapter.
 
 ## A record of who did what
 
@@ -167,11 +163,10 @@ about building Quirework instead of finishing a book. Cy is invented: an
 AI played the author and drove the companion that did the work. It is
 not an account of how Quirework was made. The tool's part is real, and
 it is the part to judge: a spec and its trail, a book in four formats,
-three derived editions bound to the same spec, and the fifteen sessions
-it was written in.
+and the fifteen sessions it was written in.
 
 You can [read it in the browser, or download it](/examples/#read-it), in
-every format and edition.
+every format.
 
 [The Lighthouse Log](/examples/#the-lighthouse-log) is the site version,
 and invented too: the log of a lighthouse keeper who does not exist. It

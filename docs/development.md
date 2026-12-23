@@ -7,10 +7,10 @@ Parsing and presentation stay outside the reusable execution engine.
 | Namespace | Responsibility |
 |---|---|
 | `manuscript` | Formats and units, spec, marks, related work, quotations, trail, lifecycle, footprint: the written work in any format |
-| `publish` | Backends and targets; for Quarto, rendering, figures, editions, rendered review artifacts |
+| `publish` | Backends and targets; for Quarto, rendering, figures, rendered review artifacts |
 | `text` | Formatting and editorial inspection |
 | `provenance` | Runtime readers, capture, the session store, its ledger and its backups, catalog, retrieval, measurements |
-| `sops` | Procedure discovery, personas, instruments, workflow preparation |
+| `sops` | Personas, instruments, workflow preparation |
 | `runs` | Execution state, recovery, checkpoints, evidence |
 | `providers` | Native invocation, model resolution, receipts, isolation |
 | `delivery` | Frozen material transforms and turn delivery |

@@ -1,13 +1,10 @@
 """Renaming a spec section everywhere its slug is written.
 
 A slug sits in the spec's heading and links, in every sidecar that binds the
-section, in supplement citations, in the trail's heading and in the backfill
-ledger. Each case renames one and reads every one of those places back, then
-asks the gates whether the project still holds together. Every fixture here
-is fiction.
+section, in supplement citations and in the trail's heading. Each case renames
+one and reads every one of those places back, then asks the gates whether the
+project still holds together. Every fixture here is fiction.
 """
-
-import json
 
 import pytest
 
@@ -54,22 +51,8 @@ def _book(tmp_path):
         "The position rests on `#kettle-signal`, and on `#cooling-asymmetry`.\n"
     )
     private = root / "private"
-    (private / "leads" / "reads" / "cc").mkdir(parents=True)
-    (private / "leads" / "rulings").mkdir()
+    private.mkdir()
     (private / "spec-trail.md").write_text(TRAIL)
-    flagged = {
-        "session": SESSION,
-        "candidates": [
-            {"turn": 1, "sections": [{"slug": "kettle-signal", "kind": "seed"}]},
-            {"turn": 2, "sections": [{"slug": "cooling-asymmetry", "kind": "seed"}]},
-        ],
-    }
-    (private / "leads" / "reads" / "cc" / f"{SESSION}.json").write_text(
-        json.dumps(flagged)
-    )
-    (private / "leads" / "rulings" / "kettle-signal.json").write_text(
-        json.dumps({"slug": "kettle-signal", "rejected": []})
-    )
     return Project.from_settings(
         root,
         {
@@ -79,7 +62,6 @@ def _book(tmp_path):
                 "chapters": "manuscript/sections",
                 "spec": "manuscript/sections/_spec.md",
                 "spec_trail": "private/spec-trail.md",
-                "spec_trail_leads": "private/leads",
                 "supplements": [{"path": "companion", "role": "expressions"}],
             }
         },
@@ -115,15 +97,6 @@ def test_a_rename_reaches_every_place_the_slug_is_written(book):
     assert "`@bind(whistle-signal)`" in entry and "`#whistle-signal`" in entry
     assert "`#cooling-asymmetry`" in entry
     assert "{#whistle-signal}" in (book / "private" / "spec-trail.md").read_text()
-    leads = book / "private" / "leads"
-    read = json.loads((leads / "reads" / "cc" / f"{SESSION}.json").read_text())
-    assert [c["sections"][0]["slug"] for c in read["candidates"]] == [
-        "whistle-signal",
-        "cooling-asymmetry",
-    ]
-    assert not (leads / "rulings" / "kettle-signal.json").exists()
-    ruling = json.loads((leads / "rulings" / "whistle-signal.json").read_text())
-    assert ruling["slug"] == "whistle-signal"
     assert notes.check() == 0
     assert trail.structure_problems() == []
 
@@ -155,8 +128,7 @@ def test_a_dry_run_writes_nothing(book, capsys):
     out = capsys.readouterr().out
     assert "manuscript/sections/_spec.md: heading, reference ×2" in out
     assert "manuscript/sections/_marks/opening.md: @bind, reference" in out
-    assert "private/leads/rulings/kettle-signal.json -> " in out
-    assert "would become #whistle-signal in 6 file(s)" in out
+    assert "would become #whistle-signal in 4 file(s)" in out
 
 
 def test_examples_in_the_spec_keep_the_old_name(book):
@@ -193,15 +165,6 @@ def test_a_refused_rename_changes_nothing(book, capsys, old, new, why):
     before = _texts(book)
     assert rename.main([old, new]) == 2
     assert why in capsys.readouterr().err
-    assert _texts(book) == before
-
-
-def test_rulings_already_filed_under_the_new_name_stop_the_rename(book, capsys):
-    rulings = book / "private" / "leads" / "rulings"
-    (rulings / "whistle-signal.json").write_text('{"slug": "whistle-signal"}\n')
-    before = _texts(book)
-    assert rename.main(["kettle-signal", "whistle-signal"]) == 2
-    assert "merge them by hand" in capsys.readouterr().err
     assert _texts(book) == before
 
 

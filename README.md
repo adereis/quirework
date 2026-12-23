@@ -25,7 +25,7 @@ never by where the package happens to live.
 
 The website, [quirework.com](https://quirework.com), shows the tool at
 work: the spec and its trail, the procedures, and a fictional sample
-book you can read in every edition it was published in. AI wrote that
+book you can read in every format it was published in. AI wrote that
 book to test the tool, and no person reviewed its prose. Every deploy
 renders it again from the same commit of this repository.
 
@@ -45,8 +45,7 @@ repeatable.
 A typical revision starts with a request in Claude Code or Codex. The
 companion then follows this loop:
 
-1. Read the project's guide and resolve the relevant SOP with
-   `quirework sop explain NAME`.
+1. Read the project's guide and the SOP for the job.
 2. Load the work's commitments, the guidance for the chapter or post at
    hand, and its bindings with `quirework spec notes --primer`.
 3. Inspect the prose and the prior human decisions the task needs.
@@ -68,9 +67,9 @@ before a local edit becomes a contradiction somewhere else.
 
 SOPs make the rest of the loop project-specific. A project can define
 how its companion writes a chapter or a post, checks a claim, researches
-a source, runs a workshop, or prepares a blind read. Quirework catalogs
-those procedures and generates thin skill routes for Claude Code and
-portable agents. The SOP remains the source of truth.
+a source, runs a workshop, or prepares a blind read. They are plain
+Markdown files, and a short skill for Claude Code or Codex lets you
+start one by name.
 
 The foreground companion is not tied to the models it supervises. A
 Codex session can send a blind reading to Claude. A Claude Code session
@@ -112,15 +111,13 @@ refuses before writing anything if it cannot.
 The annotations live in a sidecar rather than in the prose, so the
 rendered text never carries them and reflowing a paragraph never
 disturbs them. A book keeps them beside each chapter, and a site keeps
-them outside the tree its generator renders. A derived edition's
-documents bind the same spec, so a commitment can be followed from the
-chapter that states it into every edition that retells it.
-`spec notes --check` gates the structure: a mark left in the prose, a
-sidecar that no longer mirrors its chapter, a binding that names a
-commitment the spec does not declare, a reading order that disagrees
-with the files on disk. `spec quotes` checks that a phrase quoted in
-metadata still exists in the work, and `--grep TERM` lists every
-quotation of a term you just retired from the prose.
+them outside the tree its generator renders. `spec notes --check` gates
+the structure: a mark left in the prose, a sidecar that no longer
+mirrors its chapter, a binding that names a commitment the spec does not
+declare, a reading order that disagrees with the files on disk.
+`spec quotes` checks that a phrase quoted in metadata still exists in
+the work, and `--grep TERM` lists every quotation of a term you just
+retired from the prose.
 
 ### Keeps track of the related work
 
@@ -163,12 +160,7 @@ each spec section at the conversations where the author seeded,
 sharpened or reversed it: a session and the time a turn was logged, not
 a copy of the words. A companion about to change a commitment reads the
 author's own turns, oldest first, and opens as much of each conversation
-as it needs. For a spec that grew before it had a trail,
-`spec trail backfill` has cheap readers flag every session once and
-leaves the decision for each section to a strong model, or, as leads
-shown beside the trail, to whoever reads that section later. Each read
-records the turns it saw, so a session that later gains turns is handed
-out again for those turns alone.
+as it needs.
 
 On top of that corpus it measures things about the making. `metrics`
 estimates the division of labor between the human and the AI, with its
@@ -178,23 +170,11 @@ analysts and caches their reports by content, so changing the recipe
 misses the cache deliberately rather than reusing an answer to a
 different question.
 
-### Turns procedures into something your companion can follow
-
-Procedures are files the project writes, and the catalog makes them
-navigable: `sop explain NAME` prints required reading in dependency
-order with its word count, while follow-up work is recorded and
-deliberately never traversed for you. Personas say who is reading,
-instruments say what they are asked, and both are versioned data
-composed at preparation and frozen with the run. `sop skills` generates
-thin entry points so Claude Code or Codex can be pointed at a procedure
-by name. A procedure that declares modes has them named in its entry
-point, and `sop show NAME --mode MODE` prints only the part a request
-needs. An entry point stops once it has presented its plan, before any
-run starts, unless the request opens with `go`.
-
 ### Runs models under conditions you declared
 
 A run is a plan: seats, ordered turns, an explicit model and effort.
+Personas say who is reading, instruments say what they are asked, and
+both are versioned data composed at preparation and frozen with the run.
 Prepare freezes the prompts and the inputs and hashes them, start
 executes through Codex, Claude Code or Antigravity, and the receipt
 records the model actually served rather than the one requested. Each
@@ -239,21 +219,19 @@ Publishing is a backend the project names. A site built by Hugo keeps
 its own configuration, theme and deploy, and `publish build` builds it
 into the project's build tree, where it cannot overwrite the directory
 the site deploys from. A project that publishes more than one thing,
-such as a book and the site that serves its editions, names each as a
-target, and a target can take another's output into its own. A book gets
-the rest of this section.
+such as a book and the site that serves it, names each as a target, and
+a target can take another's output into its own. A book gets the rest of
+this section.
 
 `publish build` renders a Quarto manuscript to every format its
 `_quarto.yml` lists: HTML, PDF through Typst, EPUB and DOCX for a book
 that lists all four, as the authoring guide's example does. It stages
 three trees to do it, because the formats disagree about what they will
 carry, and it checks afterwards that a figure has the same number in
-every edition rather than assuming so. The source tree is never written
+every format rather than assuming so. The source tree is never written
 into.
 
-Every derived edition renders the same way: a memo for a manager, a
-version for young readers, the book as poems, each composed beside the
-book with a `_quarto.yml` of its own.
+
 
 It also does the things that go wrong silently. It generates a grayscale
 figure set from the color one, because e-ink desaturates color into mud.
@@ -277,11 +255,13 @@ The marks come back the same way they went out. `publish redpen` builds
 a reviewable DOCX and reads the reviewer's marks back onto the source.
 `publish kindle` delivers a copy to a Kindle library from a signed-in
 browser tab, then finds each highlight and note from the reader's
-exported notebook in the manuscript. Marks on a copy made for the author
-become the author's own turns in the record, and another reader's are
-kept apart as that reader's feedback. `provenance rulings archive` keeps
-the rulings the author makes on a review sheet as turns of theirs too,
-so a spec trail can point at one.
+exported notebook in the manuscript. The delivery works; reading the
+notes back depends on an export format Amazon controls and has changed,
+and an export it cannot read whole is refused, never read in part. Marks
+on a copy made for the author become the author's own turns in the
+record, and another reader's are kept apart as that reader's feedback.
+`provenance rulings archive` keeps the rulings the author makes on a
+review sheet as turns of theirs too, so a spec trail can point at one.
 
 ### Formats and inspects the prose
 
@@ -384,13 +364,13 @@ command groups below are the vocabulary it uses to carry out that job:
 
 ```text
 quirework spec        Read and check the spec, marks, related work, quotations and trail
-quirework publish     Render the manuscript and inspect its editions
+quirework publish     Render the manuscript and inspect what it made
 quirework text        Format and inspect writing
 quirework provenance  Capture, organize, and search source history
-quirework sop         Find procedures and operate supervised workflows
+quirework sop         Operate supervised workflows
 quirework dev         Repository checks and tooling maintenance
 quirework config      Inspect and validate project configuration
-quirework usage       Report which commands, procedures and seats get used
+quirework usage       Report which commands and seats get used
 ```
 
 You can also run the commands directly. Add `--help` at any level to
@@ -410,8 +390,7 @@ quirework publish redpen build --chapter opening
 quirework text wrap manuscript/opening.qmd
 quirework text tells --since main
 quirework provenance search 'an earlier idea'
-quirework sop list
-quirework sop explain review
+quirework sop personas list
 quirework sop runs prepare plan.json /path/to/private/run
 quirework sop runs start /path/to/private/run --timeout 60
 quirework sop runs watch /path/to/private/run
@@ -424,11 +403,10 @@ chapters, figures and its own procedures, and its last part does the
 same for a site.
 [examples/side-quest](https://github.com/adereis/quirework/tree/main/examples/side-quest)
 is a short complete book that walked it: a comic memoir with a spec and
-its trail, a book in four formats, three derived editions bound to the
-same spec, an extension of its own, the fifteen sessions it was written
-in, and the records of the workshop, writers room, blind read,
-roundtable and consistency review that made parts of it. Its editions
-can be read at
+its trail, a book in four formats, an extension of its own, the fifteen
+sessions it was written in, and the records of the workshop, writers
+room, blind read, roundtable and consistency review that made parts of
+it. It can be read at
 [quirework.com/examples](https://quirework.com/examples/).
 [examples/demo-site](https://github.com/adereis/quirework/tree/main/examples/demo-site)
 is the site version: posts with a spec each, a shared spec, marks kept

@@ -478,6 +478,9 @@ def test_mirror_sources_stages_book_without_touching_source(tmp_path):
     (src / "CLAUDE.md").write_text("@AGENTS.md\n")
     (src / "GEMINI.md").write_text("@AGENTS.md\n")
     (src / ".gitignore").write_text("/_site/\n")
+    # A model's draft, kept as evidence beside the edition composed from it.
+    (src / "editions" / "children" / "_raw").mkdir(parents=True)
+    (src / "editions" / "children" / "_raw" / "ch.md").write_text("# A draft\n")
 
     stage = tmp_path / "build" / "book"
     # Pre-existing staged state: a Quarto cache to preserve and a stale chapter to prune.
@@ -496,6 +499,7 @@ def test_mirror_sources_stages_book_without_touching_source(tmp_path):
     assert not (stage / "CLAUDE.md").exists()  # agent guidance not staged
     assert not (stage / "GEMINI.md").exists()  # agent guidance not staged
     assert not (stage / ".gitignore").exists()  # repo scaffolding not staged
+    assert not list(stage.rglob("_raw"))  # evidence never reaches a render
     assert (stage / "_site" / "old.html").exists()  # Quarto cache preserved
     # The source tree is untouched: no build artifacts leak back into docs/.
     assert not (src / "_site").exists()

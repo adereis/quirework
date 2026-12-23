@@ -113,7 +113,9 @@ commands:
   notes EXPORT --copy N [--out PATH] [--dated YYYY-MM-DD]
                          read a notebook the Kindle app exported, find
                          each highlight in the manuscript, and archive the
-                         marks beside the red-pen rounds
+                         marks beside the red-pen rounds; Amazon controls
+                         the export's format, and one this cannot read
+                         whole is refused, with nothing archived
 
 options:
   -h, --help             show this help message and exit
@@ -523,7 +525,18 @@ class Notebook:
     marks: list[Mark]
 
 
-_CLASSES = ("bookTitle", "authors", "sectionHeading", "noteHeading", "noteText")
+# The last two hold nothing a reader wrote; they are known so that text in no
+# known place can be told from them.
+_CLASSES = (
+    "bookTitle",
+    "authors",
+    "sectionHeading",
+    "noteHeading",
+    "noteText",
+    "notebookFor",
+    "citation",
+)
+_UNSEEN = {"title", "style", "script"}  # tags whose text no reader sees
 _BLOCK = {"div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "td", "li"}
 _HEADING = re.compile(
     r"^(?P<kind>Highlight|Note|Bookmark)\s*(?:\((?P<color>[^)]*)\))?\s*-\s*(?P<where>.*)$",
@@ -540,11 +553,17 @@ class _Export(HTMLParser):
     not well formed: an entry may close with a tag that never opened. So an
     entry runs from its classed tag to the next block's end or the next
     classed tag, whichever comes first.
+
+    The app decides the format, and has changed it. Text that falls in no
+    entry is kept in ``stray``, since it may be a mark, or half of one.
     """
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.items: list[tuple[str, str]] = []
+        self.stray: list[str] = []
+        self.ended = False
+        self._unseen: str | None = None
         self._class: str | None = None
         self._text: list[str] = []
 
@@ -561,18 +580,33 @@ class _Export(HTMLParser):
             self._class = hit
         elif tag == "br" and self._class:
             self._text.append("\n")
+        elif tag in _UNSEEN:
+            self._unseen = tag
 
     def handle_endtag(self, tag):
         if tag in _BLOCK:
             self._flush()
+        elif tag == self._unseen:
+            self._unseen = None
+        elif tag == "html":
+            self.ended = True
 
     def handle_data(self, data):
         if self._class:
             self._text.append(data)
+        elif data.strip() and not self._unseen:
+            self.stray.append(_clean(data))
 
     def close(self):
         super().close()
         self._flush()
+
+
+# How every refusal of an export ends, since the marks may exist nowhere else.
+_REFUSED = (
+    "No mark was taken from it; keep the file, since the app may have changed "
+    "its format"
+)
 
 
 def _clean(text: str) -> str:
@@ -581,17 +615,39 @@ def _clean(text: str) -> str:
 
 
 def parse(export: Path) -> Notebook:
-    """The marks in an exported Kindle notebook, in the export's order."""
-    raw = export.read_bytes()
+    """The marks in an exported Kindle notebook, in the export's order.
+
+    Amazon controls the format and has changed it, so an export is read whole
+    or refused: anything in it this does not understand raises ``ValueError``
+    saying what, and no mark is dropped, cut short or made up.
+    """
+    try:
+        source = export.read_bytes().decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            f"{export.name} is not UTF-8 text, from byte {exc.start} on, so its "
+            f"words cannot be read as they were written. {_REFUSED}"
+        ) from None
     parser = _Export()
-    parser.feed(raw.decode("utf-8", errors="replace"))
+    parser.feed(source)
     parser.close()
     items = [(cls, _clean(text)) for cls, text in parser.items]
     title = next((t for c, t in items if c == "bookTitle"), "")
     if not title or not any(c == "noteHeading" for c, _ in items):
         raise ValueError(
-            f"{export.name} is not a notebook exported by a Kindle app: it has no "
-            "book title or no highlight or note"
+            f"{export.name} is not a notebook exported by a Kindle app, or not in "
+            "the format this reads: it has no book title or no highlight or note "
+            f"this recognizes. {_REFUSED}"
+        )
+    if parser.stray:
+        raise ValueError(
+            f"{export.name}: {len(parser.stray)} piece(s) of text this cannot "
+            f"place, the first {parser.stray[0][:60]!r}. {_REFUSED}"
+        )
+    if not parser.ended:
+        raise ValueError(
+            f"{export.name} stops before its closing </html>, so it may be cut "
+            f"short and lack marks. {_REFUSED}"
         )
     authors = next((t for c, t in items if c == "authors"), "")
     marks: list[Mark] = []
@@ -603,7 +659,9 @@ def parse(export: Path) -> Notebook:
         elif cls == "noteHeading":
             match = _HEADING.match(text)
             if not match:
-                raise ValueError(f"{export.name}: an entry this cannot read: {text!r}")
+                raise ValueError(
+                    f"{export.name}: an entry this cannot read: {text!r}. {_REFUSED}"
+                )
             where = match.group("where")
             loc, page = _LOCATION.search(where), _PAGE.search(where)
             pending = Mark(
@@ -617,9 +675,18 @@ def parse(export: Path) -> Notebook:
             marks.append(pending)
         elif cls == "noteText":
             if pending is None:
-                raise ValueError(f"{export.name}: text before any entry: {text[:60]!r}")
+                raise ValueError(
+                    f"{export.name}: text that belongs to no highlight or note: "
+                    f"{text[:60]!r}. {_REFUSED}"
+                )
             pending.text = text
             pending = None
+    wordless = [m.heading for m in marks if m.kind != "bookmark" and not m.text]
+    if wordless:
+        raise ValueError(
+            f"{export.name}: {len(wordless)} highlight(s) or note(s) without the "
+            f"words they should carry, the first {wordless[0]!r}. {_REFUSED}"
+        )
     _set_beside(marks)
     return Notebook(title, authors, marks)
 

@@ -110,7 +110,7 @@ def flatten_book_parts(stage: Path) -> tuple[list[str], list[str]]:
 
     Raises ValueError if the staged config is not the shape this understands, so a
     future `_quarto.yml` cannot be silently mangled into a partial book.
-    A plain Quarto project, such as an edition that is one memo, has no
+    A plain Quarto project, such as one memo, has no
     parts to lose and is left as it is."""
     if not is_book(stage):
         return [], []

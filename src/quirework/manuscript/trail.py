@@ -60,10 +60,8 @@ import contextlib
 import difflib
 import fcntl
 import hashlib
-import json
 import os
 import re
-import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field, replace
@@ -428,8 +426,8 @@ def _days(crumbs):
 
     A red-pen round, a review-sheet ruling and a Gemini review log no times
     per turn but record their date, so their breadcrumbs take their place in
-    the story by that day, as the backfill worklist places them. Without provenance, or for a session the
-    corpus does not hold, a breadcrumb stays undated.
+    the story by that day. Without provenance, or for a session the corpus
+    does not hold, a breadcrumb stays undated.
     """
     wanted = {c.session for c in crumbs if c.instant is None}
     if not wanted or not current_project().get("provenance.enabled", False):
@@ -785,10 +783,10 @@ class Corpus:
         """Which sessions' log files hold each needle, ignoring case.
 
         One pass over the files, one file in memory at a time, every needle
-        tested against it. Folding the corpus again for each phrase cost a
-        backfill suggestion 54 of its 75 seconds on 500 sessions, and keeping
-        the folded corpus in memory instead peaked at 845 MB: a string holding
-        one emoji stores every character in four bytes.
+        tested against it. Folding the corpus again for each phrase took 54
+        seconds of one 75-second search over 500 sessions, and keeping the
+        folded corpus in memory instead peaked at 845 MB: a string holding one
+        emoji stores every character in four bytes.
         """
         table = self.captured() if table is None else table
         wanted = {needle: needle.casefold() for needle in needles if needle}
@@ -1440,15 +1438,8 @@ def story(
     utc=False,
     sidecar=None,
     states=None,
-    leads=None,
-    listed=False,
 ):
-    """One section's trail, oldest first, as printable lines.
-
-    ``leads`` is the section's ``backfill.Leads``, or ``None`` to say nothing
-    of them. The trail then ends on one line counting the leads that wait,
-    when any do, or with ``listed`` on the leads themselves.
-    """
+    """One section's trail, oldest first, as printable lines."""
     titles = _spec_titles()
     _known_slug(slug, titles)
     sidecar = load() if sidecar is None else sidecar
@@ -1476,33 +1467,7 @@ def story(
             if not brief:
                 lines.append("")
             lines += _crumb_lines(crumb, found, brief=brief, utc=utc, days=days)
-    if leads is not None:
-        from quirework.manuscript import backfill
-
-        if listed:
-            lines += ["", *backfill.leads_lines(leads, utc=utc)]
-        elif leads.waiting:
-            line = backfill.waiting_line(leads)
-            lines += [line] if brief else ["", line]
     return lines
-
-
-def _waiting(slugs, *, listed=False, everything=False):
-    """``{slug: backfill.Leads}`` for ``slugs``, or ``{}`` where none are kept.
-
-    Leads come from a backfill ledger, read against the corpus. Listing them
-    is asked for, so a project without either is told what to configure;
-    a trail merely counting them says nothing in a project that keeps none.
-    """
-    project = current_project()
-    if not listed and (
-        project.get("manuscript.spec_trail_leads") is None
-        or not project.get("provenance.enabled", False)
-    ):
-        return {}
-    from quirework.manuscript import backfill
-
-    return backfill.leads(slugs, everything=everything)
 
 
 def overview(*, utc=False):
@@ -1526,13 +1491,8 @@ def overview(*, utc=False):
     return lines
 
 
-def unit_view(chapter, *, utc=False, listed=False, everything=False):
-    """The trails of every section a unit binds, one line per breadcrumb.
-
-    Each trail counts the leads waiting for its section, or with ``listed``
-    lists them: those with a high-confidence flag, or every one with
-    ``everything``.
-    """
+def unit_view(chapter, *, utc=False):
+    """The trails of every section a unit binds, one line per breadcrumb."""
     from quirework.manuscript import units
 
     bindings = notes.chapter_bindings()
@@ -1550,7 +1510,6 @@ def unit_view(chapter, *, utc=False, listed=False, everything=False):
     sidecar = load()
     states = _states([c for s, c in sidecar.crumbs() if s.slug in bound]) or {}
     order = [s.slug for s in notes.spec_sections() if s.slug in bound]
-    waiting = _waiting(order, listed=listed, everything=everything)
     lines = [f"{stems[0]} binds {len(bound)} spec section(s)"]
     for slug in order:
         lines.append("")
@@ -1560,8 +1519,6 @@ def unit_view(chapter, *, utc=False, listed=False, everything=False):
             utc=utc,
             sidecar=sidecar,
             states=states,
-            leads=waiting.get(slug),
-            listed=listed,
         )
     return lines
 
@@ -1757,396 +1714,15 @@ def staged_without_breadcrumb(root=None):
 
 
 # --------------------------------------------------------------------------- #
-# backfill candidates
-# --------------------------------------------------------------------------- #
-_TRAILER = re.compile(r"(?im)^Claude-Session:\s*(\S+)\s*$")
-
-
-def _git(root, *args):
-    return subprocess.run(
-        ["git", "-C", str(root), *args], capture_output=True, text=True, check=True
-    ).stdout
-
-
-def _section_range(text, slug):
-    """``(first, last)`` 1-based lines of the section anchored ``slug``."""
-    return history.section_range(text, slug)
-
-
-def _log(root, location, patches):
-    """The commits ``git log -L`` finds for one placement of a section, newest
-    first, each ``(sha, when, subject, body, patch)``."""
-    out = _git(
-        root,
-        "log",
-        *(() if patches else ("-s",)),
-        f"-L{location.first},{location.last}:{location.path}",
-        "--format=%x1e%H%x1f%aI%x1f%s%x1f%b%x1f",
-        location.rev,
-    )
-    commits = []
-    for record in out.split("\x1e"):
-        parts = record.strip("\n").split("\x1f")
-        if len(parts) == 5:
-            sha, when, subject, body, patch = parts
-            commits.append(
-                (sha, datetime.fromisoformat(when), subject, body, _changed(patch))
-            )
-    return commits
-
-
-def _commits(slug, *, patches=False):
-    """The commits that changed the section, oldest first, or a reason there are none.
-
-    Each is ``(sha, when, subject, body, patch)``; ``patch`` is the change to
-    the section's lines when ``patches`` is asked for, and empty otherwise.
-
-    Line history ends where the section's lines entered their file. When that
-    is a move, the section stood somewhere else in the commit before, so the
-    history goes on from there, found through that commit's own configuration
-    (`manuscript.history`); it ends where the commit before holds no such
-    section. A history the configuration and the moved paths cannot place
-    further back stops there, with the reason.
-    """
-    if notes.spec_file_of(slug) is None:
-        return [], f"'#{slug}' is in no spec file"
-    try:
-        root = history.top()
-    except LookupError:
-        return [], "the spec is not in a git repository"
-    try:
-        location = history.locate(slug, "HEAD", root)
-    except LookupError:
-        return [], "the spec has no committed history"
-    if location is None:
-        return [], f"'#{slug}' is not in the committed spec yet"
-    commits, seen = [], set()
-    while location is not None:
-        found = [c for c in _log(root, location, patches) if c[0] not in seen]
-        if not found:
-            break
-        commits += found
-        seen |= {c[0] for c in found}
-        before = f"{found[-1][0]}^"
-        try:
-            earlier = history.locate(slug, before, root)
-        except history.Unplaced as exc:
-            return commits[::-1], f"its history stops at {found[-1][0][:8]}: {exc}"
-        except LookupError:
-            break  # the oldest commit has no parent
-        if earlier is None or earlier.path == location.path:
-            break
-        # The commit the lines entered this file with moved the section here.
-        # Moved unchanged, it shaped nothing, so it is no lead.
-        moved = history.locate(slug, found[-1][0], root)
-        if moved and history.body(moved, root) == history.body(earlier, root):
-            commits.pop()
-        location = earlier
-    return commits[::-1], None
-
-
-def _changed(patch):
-    """The lines a patch removed and added, without its headers."""
-    return "\n".join(
-        line
-        for line in patch.splitlines()
-        if line[:1] in "+-" and not line.startswith(("+++", "---"))
-    )
-
-
-def _quotes(body):
-    """The blockquotes in a commit body, the words a commit quoted."""
-    blocks, current = [], []
-    for line in body.splitlines():
-        if line.startswith(">"):
-            current.append(line[1:].strip())
-        elif current:
-            blocks.append(" ".join(current))
-            current = []
-    if current:
-        blocks.append(" ".join(current))
-    # A message written through a shell can keep its escapes: \" for ".
-    blocks = [re.sub(r"\\([\"'])", r"\1", b) for b in blocks]
-    return [b.strip().strip('"“”').strip() for b in blocks if b.strip()]
-
-
-# A quote this short ("agreed", "go ahead") is in half the corpus, so it is
-# looked for only in the sessions that made its commit, where it means what
-# the commit says it meant.
-QUOTE_MIN_WORDS = 4
-
-
-def _strings(value):
-    """Every string inside a JSON value, depth first."""
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for item in value.values():
-            yield from _strings(item)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _strings(item)
-
-
-def _model_wrote(family, path, needles):
-    """Which ``needles`` appear in text the model wrote in a session's log.
-
-    A model writes a commit's subject when it makes the commit: in the shell
-    command, in the message file it writes, or in the reply reporting it. A
-    subject found only in a tool's output (a ``git log`` listing), in a message
-    the harness queued, or in the author's own turn names a commit the session
-    read about, not one it made.
-    """
-    found, wanted = set(), set(needles)
-
-    def look(value):
-        for text in _strings(value):
-            for needle in wanted - found:
-                if needle in text:
-                    found.add(needle)
-
-    with open(path, encoding="utf-8", errors="replace") as handle:
-        for line in handle:
-            if not any(n in line or json.dumps(n)[1:-1] in line for n in wanted):
-                continue
-            try:
-                record = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(record, dict):
-                continue
-            if family == "cc":
-                if record.get("type") == "assistant":
-                    look((record.get("message") or {}).get("content"))
-            elif family == "codex":
-                payload = record.get("payload")
-                if record.get("type") == "response_item" and isinstance(payload, dict):
-                    kind = payload.get("type")
-                    if kind == "message" and payload.get("role") == "assistant":
-                        look(payload.get("content"))
-                    elif kind in ("function_call", "custom_tool_call", "action"):
-                        look(payload)
-            elif family == "agy":
-                if record.get("type") == "PLANNER_RESPONSE":
-                    look([record.get("content"), record.get("tool_calls")])
-            if found == wanted:
-                break
-    return found
-
-
-@dataclass(frozen=True)
-class CommitLead:
-    """One commit that changed a section, and the author's turns it leads to.
-
-    ``sessions`` holds ``(sid, family, turns)`` for each session that made the
-    commit, with the author's last three turns before it; ``how`` says how
-    that session was recognized. ``quotes`` holds ``(quote, turns, note)`` for
-    each passage the commit quoted, with the turns found holding it and, when
-    the search was narrowed, why. ``patch`` is the commit's change to the
-    section, when it was asked for.
-    """
-
-    sha: str
-    when: datetime
-    subject: str
-    how: str | None
-    sessions: tuple
-    quotes: tuple
-    patch: str = ""
-
-
-def suggest_leads(slug, corpus=None, *, patches=False):
-    """``(leads, reason)``: the commits that changed a section, as data.
-
-    The commits lead to the sessions that made them, found by the commit's
-    subject in what the session's model wrote or by its session trailer, and
-    to any author words the commit quoted. ``reason`` says why there is no
-    history to follow, when there is none. Nothing is written.
-    """
-    corpus = corpus or Corpus()
-    commits, reason = _commits(slug, patches=patches)
-    # Everything this section's history will look for, found in one pass: a
-    # commit's subject as its own commit command wrote it into the log, its
-    # session trailer, and a probe word for each passage it quoted.
-    tools = {
-        k: v for k, v in corpus.captured().items() if v[0] in ("cc", "codex", "agy")
-    }
-    asks = {}
-    for sha, _, subject, body, _ in commits:
-        asks[sha] = {
-            "subject": {
-                json.dumps(subject)[1:-1],
-                json.dumps(subject, ensure_ascii=False)[1:-1],
-            },
-            "links": set(_TRAILER.findall(body)),
-            "quotes": _quotes(body),
-        }
-    made_by = corpus.holding(
-        {n for ask in asks.values() for n in ask["subject"] | ask["links"]}, tools
-    )
-    # A raw hit is only where to look: the session made the commit if its own
-    # model wrote the subject, which a listing of the history never does.
-    subjects = {sha: subject for sha, _, subject, _, _ in commits}
-    for sha, ask in asks.items():
-        hits = set().union(*(made_by[n] for n in ask["subject"]))
-        for sid in hits:
-            if not _model_wrote(*tools[sid], [subjects[sha]]):
-                for needle in ask["subject"]:
-                    made_by[needle].discard(sid)
-    quotes = [
-        variant
-        for ask in asks.values()
-        for quote in ask["quotes"]
-        for variant in (quote, " ".join(quote.split()[:8]))
-    ]
-    probes = corpus.holding({_probe(q) for q in quotes} - {None})
-    leads = []
-    for sha, when, subject, body, patch in commits:
-        ask = asks[sha]
-        made = set().union(*(made_by[n] for n in ask["subject"]))
-        how = "by the commit's subject"
-        if not made and ask["links"]:
-            made = set().union(*(made_by[n] for n in ask["links"]))
-            how = "by its session trailer"
-        sessions = []
-        for sid in sorted(made):
-            family, path = tools[sid]
-            turns = corpus.turns(sid, family, path)
-            before = [t for t in turns if t.logged is not None and t.logged <= when]
-            sessions.append((sid, family, tuple(before[-3:])))
-        found = []
-        for quote in ask["quotes"]:
-            if len(quote.split()) < QUOTE_MIN_WORDS:
-                hits = [
-                    t
-                    for sid, family, _ in sessions
-                    for t in corpus.turns(sid, family, tools[sid][1])
-                    if contains(t.text, quote)
-                ]
-                note = (
-                    "too short to look for beyond the session that made the commit"
-                    if sessions
-                    else "too short to look for, and no session made the commit"
-                )
-                found.append((quote, tuple(hits[:5]), note))
-                continue
-            hits = []
-            for variant in (quote, " ".join(quote.split()[:8])):
-                probe = _probe(variant)
-                within = probes[probe] if probe else None
-                hits = corpus.find(variant, within=within, live=False)
-                if hits:
-                    break
-            found.append((quote, tuple(hits[:5]), ""))
-        leads.append(
-            CommitLead(
-                sha,
-                when,
-                subject,
-                how if made else None,
-                tuple(sessions),
-                tuple(found),
-                patch,
-            )
-        )
-    return leads, reason
-
-
-# How much of a commit's change to the section `suggest --diff` prints.
-DIFF_LINES = 40
-
-
-def suggest(slug, *, utc=False, diff=False):
-    """Candidate turns for a section's backfill, each with why it was suggested.
-
-    ``suggest_leads`` as the lines an agent reads. With ``diff``, each commit
-    also shows what it changed in the section, which is what tells a ruler
-    which paragraph a session's turns went into. These are leads for an
-    agent to read, never breadcrumbs: nothing is written.
-    """
-    titles = _spec_titles()
-    _known_slug(slug, titles)
-    leads, reason = suggest_leads(slug, patches=diff)
-    on_trail = [c for s, c in load().crumbs() if s.slug == slug]
-    lines = [f"#{slug} — {titles[slug]}"]
-    if reason and not leads:
-        lines.append(f"no commit history to follow: {reason}.")
-    else:
-        lines.append(
-            f"{len(leads)} commit(s) changed this section, oldest first. These "
-            f"are leads, not breadcrumbs: read each turn before adding it."
-        )
-        if reason:
-            lines.append(f"The history may go further back: {reason}.")
-    zone = timezone.utc if utc else None
-    for lead in leads:
-        lines += [
-            "",
-            f"{lead.when.astimezone(zone):%Y-%m-%d}  {lead.sha[:8]}  {lead.subject}",
-        ]
-        for sid, family, before in lead.sessions:
-            lines.append(f"  made in {_HARNESS_OF[family]} {sid[:8]} ({lead.how})")
-            for t in before:
-                lines.append("    " + _lead(t, on_trail, zone))
-        if not lead.sessions:
-            lines.append("  made in: no captured session names this commit")
-        for quote, hits, note in lead.quotes:
-            label = _opening(quote, 60)
-            if note:
-                lines.append(f"  quoted “{label}”: {note}")
-            elif not hits:
-                lines.append(f"  quoted “{label}”: not found in the author's turns")
-            for t in hits:
-                if not note:
-                    lines.append(f"  quoted “{label}”")
-                lines.append("    " + _lead(t, on_trail, zone))
-        if diff and lead.patch:
-            changed = lead.patch.splitlines()
-            lines.append("  changed in the section:")
-            lines += [f"    {line}" for line in changed[:DIFF_LINES]]
-            if len(changed) > DIFF_LINES:
-                lines.append(f"    … {len(changed) - DIFF_LINES} more line(s)")
-    lines.append("")
-    lines.append(
-        "Words the author used without a commit behind them: quirework "
-        "provenance search WORDS, and --semantic 'the idea in plain words'."
-    )
-    return lines
-
-
-def _points_at(crumb, turn):
-    if crumb.session != turn.session:
-        return False
-    if crumb.stamp:
-        return turn.logged is not None and crumb.holds(turn.logged)
-    return crumb.turn == turn.number
-
-
-def _lead(turn, on_trail, zone):
-    stamp = f"{turn.logged.astimezone(zone):%Y-%m-%d %H:%M}" if turn.logged else ""
-    mark = "  (on the trail)" if any(_points_at(c, turn) for c in on_trail) else ""
-    return (
-        f"{turn.harness} {turn.short} Human {turn.number} · {stamp}{mark}  "
-        f"{_opening(turn.text, 90)}"
-    )
-
-
-# --------------------------------------------------------------------------- #
 # command line
 # --------------------------------------------------------------------------- #
 USAGE_EPILOG = """\
 views:
   quirework spec trail                      which sections have a trail
-  quirework spec trail SLUG                 one section's trail, oldest first,
-                                            and how many leads wait for it
+  quirework spec trail SLUG                 one section's trail, oldest first
   quirework spec trail SLUG --brief         one line per breadcrumb
-  quirework spec trail SLUG --leads         then its high-confidence leads:
-                                            turns a reader flagged that no
-                                            one has kept or rejected, to
-                                            judge in context; --all lists
-                                            every lead
   quirework spec trail --unit U             the trails of every section U
-                                            binds; --leads and --all as above
+                                            binds
   quirework spec trail --session ID         which sections a session fed
   quirework spec trail --check              the gate
 
@@ -2172,15 +1748,6 @@ correcting:
       [--excerpt TEXT]
       for a breadcrumb that was wrong; a position the author moved off
       keeps its breadcrumb and gains a reverse
-
-backfill:
-  quirework spec trail suggest SLUG         leads from the commits that
-                                            changed the section; --diff adds
-                                            what each one changed in it
-  quirework spec trail backfill             cheap readers flag, a strong
-                                            reader rules: see its help
-  a lead is kept with trail add, and rejected with
-  quirework spec trail backfill reject SLUG --session ID --turn N --reason TEXT
 
 kinds, what the turn did to the section:
 """ + "\n".join(f"  {k:<8}  {v}" for k, v in KINDS.items())
@@ -2377,10 +1944,6 @@ def main(argv=None):
         return _drop_main(argv[1:])
     if argv and argv[0] == "edit":
         return _edit_main(argv[1:])
-    if argv and argv[0] == "backfill":
-        from quirework.manuscript import backfill
-
-        return backfill.main(argv[1:])
     ap = argparse.ArgumentParser(
         prog="quirework spec trail",
         description="Read, check and keep the spec's trail sidecar: pointers "
@@ -2388,66 +1951,25 @@ def main(argv=None):
         epilog=USAGE_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ap.add_argument("slug", nargs="?", help="a spec section, or 'suggest SLUG'")
-    ap.add_argument("rest", nargs="?", help=argparse.SUPPRESS)
+    ap.add_argument("slug", nargs="?", help="a spec section")
     ap.add_argument("--brief", action="store_true", help="one line per breadcrumb")
     ap.add_argument("-c", "--unit", metavar="U", help="every section a unit binds")
     ap.add_argument("--session", metavar="ID", help="which sections a session fed")
     ap.add_argument("--check", action="store_true", help="the trail's gate")
     ap.add_argument("--utc", action="store_true", help="date turns in UTC")
-    ap.add_argument(
-        "--diff",
-        action="store_true",
-        help="with suggest: what each commit changed in the section",
-    )
-    ap.add_argument(
-        "--leads",
-        action="store_true",
-        help="after the trail, the high-confidence leads: turns a reader "
-        "flagged that no one has kept or rejected",
-    )
-    ap.add_argument(
-        "--all", action="store_true", help="with --leads: every lead, not only the high"
-    )
     args = ap.parse_args(argv)
     try:
         sidecar_path()
-        if args.all and not args.leads:
-            ap.error("--all goes with --leads")
-        if args.leads and (
-            args.slug == "suggest"
-            or args.check
-            or args.session
-            or not (args.slug or args.unit)
-        ):
-            ap.error("--leads goes with SLUG or --unit U")
-        if args.slug == "suggest":
-            if not args.rest:
-                ap.error("suggest needs a SLUG")
-            lines = suggest(args.rest, utc=args.utc, diff=args.diff)
-        elif args.rest:
-            ap.error(f"unexpected argument: {args.rest}")
-        elif args.diff:
-            ap.error("--diff goes with suggest SLUG")
-        elif args.check:
+        if args.check:
             if args.slug or args.unit or args.session or args.brief:
                 ap.error("--check runs the gate and takes no view options")
             return check()
         elif args.unit:
-            lines = unit_view(
-                args.unit, utc=args.utc, listed=args.leads, everything=args.all
-            )
+            lines = unit_view(args.unit, utc=args.utc)
         elif args.session:
             lines = session_view(args.session, utc=args.utc)
         elif args.slug:
-            waiting = _waiting([args.slug], listed=args.leads, everything=args.all)
-            lines = story(
-                args.slug,
-                brief=args.brief,
-                utc=args.utc,
-                leads=waiting.get(args.slug),
-                listed=args.leads,
-            )
+            lines = story(args.slug, brief=args.brief, utc=args.utc)
             lines += ["", _CONTEXT]
         else:
             lines = overview(utc=args.utc)

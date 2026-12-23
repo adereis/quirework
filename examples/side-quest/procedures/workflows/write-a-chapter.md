@@ -1,7 +1,6 @@
 # Write a chapter
 
-<!-- @skill: Write or revise a chapter of Side Quest, from the primer
-     through the gates. -->
+
 
 Read `AGENTS.md` first: the cast, their pronouns and the house rules are
 kept there, and nowhere else.

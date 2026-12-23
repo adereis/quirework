@@ -48,32 +48,26 @@ footnote in the other chapter, until the footnotes cited footnotes.
 
 One of the book's commitments says where the tool's name came from. The
 invented author first told the story one way, then found a page that
-proved it wrong, and corrected it. The spec changed, every document that
-carries the commitment was listed, and an independent review checked the
-change against all of them.
+proved it wrong, and corrected it. The spec changed, `spec notes bind`
+listed where the commitment is carried, and an independent review
+checked the change.
 
-{{< diagram name="bind" narrow="bind-narrow" caption="The commitment and the four documents that carry it. The review found that the young readers' edition now defined a word its notes say to show. The circle marks that finding." >}}
+
 
 {{< diagram name="trail" caption="The commitment's trail. The author first told the story with Otto, the AI assistant in the book, naming the tool. A page of names found later showed that the word was the author's own. The reversal sits on the trail, after what it reversed." >}}
 
-### One spec, four formats, three editions
+### One spec, four formats
 
-`quirework publish build` renders the book to HTML, PDF, EPUB and Word,
-then renders each derived edition the same way. Every edition answers to
-the same spec. Each edition's notes bind or omit, with a reason, every
-commitment the book makes.
+`quirework publish build` renders the book to HTML, PDF, EPUB and Word
+from one source.
 
 {{% gallery %}}
 
-{{< shot src="images/side-quest/book-html.png" alt="Chapter 5 of Side Quest, The Name, in the HTML edition." width="440" caption="The book's fifth chapter, in the HTML edition." >}}
+{{< shot src="images/side-quest/book-html.png" alt="Chapter 5 of Side Quest, The Name, in the browser." width="440" caption="The book's fifth chapter, in the browser." >}}
 
 {{< shot src="images/side-quest/book-pdf.png" alt="Chapter 5 of Side Quest in the PDF, under a boxed chapter heading." width="440" caption="The same chapter in the PDF, set by Typst." >}}
 
-{{< shot src="images/side-quest/poems-html.png" alt="Chapter 5 of Side Quest retold as rhyming verse." width="440" caption="The poems: one per chapter, drafted on a different model from the other editions." >}}
 
-{{< shot src="images/side-quest/young-html.png" alt="Chapter 5 of Side Quest in the young readers' edition." width="440" caption="The young readers' edition, for readers of about ten who read well and alone." >}}
-
-{{< shot src="images/side-quest/memo-pdf.png" alt="The first page of the six-pager, a memo that opens with the heading How's the Book?" width="440" caption="The six-pager: the whole book as one memo to the narrator's manager." >}}
 
 {{% /gallery %}}
 
@@ -85,18 +79,15 @@ typeface.
 
 ### Read it
 
-Each edition is rendered from the book's source every time this site is
-published, by the same `quirework publish build` an author runs. Every
-page carries a notice that the book is a test fixture whose prose no
-person reviewed, and every download carries the book's own note to the
-same effect, ahead of the preface.
+The book is rendered from its source every time this site is published,
+by the same `quirework publish build` an author runs. Every page carries
+a notice that the book is a test fixture whose prose no person reviewed,
+and every download carries the book's own note to the same effect, ahead
+of the preface.
 
-| Edition | In the browser | Download |
-|---|---|---|
-| The book | [Read the book](/side-quest/book/) | [PDF](/side-quest/book/Side-Quest.pdf), [EPUB](/side-quest/book/Side-Quest.epub), [Word](/side-quest/book/Side-Quest.docx) |
-| The poems | [Read the poems](/side-quest/poems/) | [PDF](/side-quest/poems/Side-Quest-poems.pdf), [EPUB](/side-quest/poems/Side-Quest-poems.epub), [Word](/side-quest/poems/Side-Quest-poems.docx) |
-| The young readers' edition | [Read the edition](/side-quest/young-readers/) | [PDF](/side-quest/young-readers/Side-Quest-young-readers.pdf), [EPUB](/side-quest/young-readers/Side-Quest-young-readers.epub), [Word](/side-quest/young-readers/Side-Quest-young-readers.docx) |
-| The six-pager | [Read the memo](/side-quest/six-pager/memo.html) | [PDF](/side-quest/six-pager/Side-Quest-six-pager.pdf) |
+| In the browser | Download |
+|---|---|
+| [Read the book](/side-quest/book/) | [PDF](/side-quest/book/Side-Quest.pdf), [EPUB](/side-quest/book/Side-Quest.epub), [Word](/side-quest/book/Side-Quest.docx) |
 
 ### What to read in it
 
@@ -128,7 +119,7 @@ post has a spec of its own, with its reader, its thesis and its
 boundaries. A shared spec holds what both posts lean on, and a post that
 binds another's claim is listed when that claim changes.
 
-{{< listing name="files" caption="Every file in the site. Hugo reads `hugo.toml` and `content/`. Quirework reads the rest, and the specs and notes sit outside the tree Hugo renders, so no visitor is ever served one. The skill under `.claude/` is the entry point `sop skills` generated." >}}
+{{< listing name="files" caption="Every file in the site. Hugo reads `hugo.toml` and `content/`. Quirework reads the rest, and the specs and notes sit outside the tree Hugo renders, so no visitor is ever served one. The skill under `.claude/` starts the procedure by name." >}}
 
 {{< listing name="units" caption="Where each post stands: published, in draft, planned with a spec and no text yet, or an idea no post has taken up." >}}
 

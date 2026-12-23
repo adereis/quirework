@@ -133,7 +133,8 @@ def test_a_section_moved_between_files_keeps_its_name(book, capsys):
         HOUSE + "\n## Cooling is not the reverse" + moved
     )
     assert notes.check() == 0, capsys.readouterr().err
-    assert notes.spec_file_of("cooling-asymmetry").name == "_house.md"
+    held = {s.slug: s.path.name for s in notes.spec_sections()}
+    assert held["cooling-asymmetry"] == "_house.md"
     assert trail.structure_problems() == []
 
 
@@ -176,8 +177,6 @@ def test_a_part_heading_ends_the_section_above_it(book, capsys):
         "A whistle reports a state.\n\n### An aside\n\nStill the whistle."
     )
     assert bodies["cooling-asymmetry"] == "Cooling makes no sound."
-    text = (sections / "_claims.md").read_text()
-    assert trail._section_range(text, "kettle-signal") == (5, 12)
     assert notes.check() == 0, capsys.readouterr().err
 
 

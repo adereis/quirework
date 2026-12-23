@@ -95,12 +95,9 @@ and the notes about it stay findable.
 ## One commitment, everywhere it is carried
 
 `spec notes bind --slug` lists every unit that binds a commitment. A
-derived edition binds the same spec, so a commitment can be followed
-from the chapter that states it into every edition that retells it. An
-edition that leaves a commitment out says so with an `@omit` mark and a
-reason.
+change to the commitment starts from that list.
 
-{{< listing name="bind" caption="One commitment in the sample book, about where the tool's name came from, in its chapter and in the three derived editions." >}}
+{{< listing name="bind" caption="One commitment in the sample book, about where the tool's name came from, and the chapter that carries it." >}}
 
 A slug can outgrow its name. It is written in the spec, in every sidecar
 that binds it, and on the trail. `quirework spec rename OLD NEW` renames
@@ -170,28 +167,6 @@ beside them, as a reminder and never a gate.
 
 The trail is context, never authority. The spec states what the work
 holds now, and what you ask for now outranks anything on the trail.
-
-## Reading older sessions into leads
-
-A spec that grew before it had a trail needs its history read, and
-hundreds of sessions are too much for a strong model to read whole.
-`spec trail backfill` sends cheap readers through each session once.
-They flag every turn of yours that may have shaped a section, each flag
-with its kind, its reason and how sure the reader is. Each session is
-read once against the whole list, because reading it costs the same
-whether it is read for one section or for all of them.
-
-A flag that nobody has kept or rejected is a lead. `spec trail SLUG`
-counts a section's leads, and `--leads` lists them after its
-breadcrumbs: the ones a reader flagged with high confidence, or every
-one with `--all`. Whoever reads the trail judges a lead in context, and
-can keep it as a breadcrumb or reject it. A lead stays a reader's guess
-until then.
-
-When a section's history has to be right, a strong model takes the
-section whole, reads every lead for it oldest first, and decides. That
-is the thorough route and the expensive one, so it is kept for the
-sections that need it.
 
 The [authoring guide](repo:docs/authoring.md) walks through a spec, its
 marks and its trail from an empty directory.

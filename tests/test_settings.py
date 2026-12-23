@@ -13,14 +13,14 @@ source = "manuscript"
 sorce = "manuscript"
 
 [publish]
-variant_policy = "config/variant-policy.toml"
+render_policy = "config/render.toml"
 """
 
-POLICY = """default_model = "sonnet"
+POLICY = """proof_name = "{slug}"
+proof_nmae = "{slug}"
 
-[kinds.postcard]
-shape = "document"
-shpae = "chapters"
+[reader_metadata]
+draft-copy = false
 """
 
 
@@ -31,7 +31,7 @@ def test_a_project_learns_every_key_it_leaves_undeclared(tmp_path, capsys):
     too, and a declared key nothing reads is named as unknown."""
     (tmp_path / "quirework.toml").write_text(CONFIG)
     (tmp_path / "config").mkdir()
-    (tmp_path / "config" / "variant-policy.toml").write_text(POLICY)
+    (tmp_path / "config" / "render.toml").write_text(POLICY)
     assert main(["--project", str(tmp_path), "config", "keys", "--json"]) == 0
     found = json.loads(capsys.readouterr().out)
 
@@ -39,18 +39,18 @@ def test_a_project_learns_every_key_it_leaves_undeclared(tmp_path, capsys):
     assert "manuscript.spec_trail" in found["settings"]["undeclared"]
     assert found["settings"]["unknown"] == ["manuscript.sorce"]
 
-    variant = found["policies"]["publish.variant_policy"]
-    assert variant["file"].endswith("config/variant-policy.toml")
-    assert {"default_model", "kinds.*.shape"} <= set(variant["declared"])
-    assert {"default_harness", "kinds.*.omit"} <= set(variant["undeclared"])
-    assert variant["unknown"] == ["kinds.postcard.shpae"]
+    render = found["policies"]["publish.render_policy"]
+    assert render["file"].endswith("config/render.toml")
+    assert {"proof_name", "reader_metadata.*"} <= set(render["declared"])
+    assert {"proof_title", "print_drops"} <= set(render["undeclared"])
+    assert render["unknown"] == ["proof_nmae"]
 
     tells = found["policies"]["text.tells_policy"]
     assert tells["file"] is None and "phrases.*" in tells["undeclared"]
 
     assert main(["--project", str(tmp_path), "config", "keys", "--undeclared"]) == 0
     shown = capsys.readouterr().out
-    assert "undeclared  kinds.*.omit" in shown
+    assert "undeclared  print_drops" in shown
     assert "unknown     manuscript.sorce" in shown
     assert "declared    manuscript.source" not in shown
 
@@ -63,20 +63,20 @@ def test_config_check_refuses_a_key_nothing_reads(tmp_path, capsys):
         'schema = 2\n\n[project]\nname = "notebook"\nnmae = "notebook"\n\n'
         '[text]\nterminology = "terms.toml"\n'
     )
-    (tmp_path / "quirework.local.toml").write_text("[sops]\nskil_prefix = 'nb-'\n")
+    (tmp_path / "quirework.local.toml").write_text("[sops]\npersona = 'profiles'\n")
     (tmp_path / "terms.toml").write_text('retierd = ["kettle-shaped"]\n')
     assert main(["--project", str(tmp_path), "config", "check"]) == 1
     captured = capsys.readouterr()
     assert "Configuration is valid." not in captured.out
     assert "quirework.toml: unknown setting project.nmae" in captured.err
-    assert "quirework.local.toml: unknown setting sops.skil_prefix" in captured.err
+    assert "quirework.local.toml: unknown setting sops.persona" in captured.err
     assert "terms.toml: unknown key retierd in text.terminology" in captured.err
 
     (tmp_path / "quirework.toml").write_text(
         'schema = 2\n\n[project]\nname = "notebook"\n\n'
         '[text]\nterminology = "terms.toml"\n'
     )
-    (tmp_path / "quirework.local.toml").write_text("[sops]\nskill_prefix = 'nb-'\n")
+    (tmp_path / "quirework.local.toml").write_text("[sops]\npersonas = 'profiles'\n")
     (tmp_path / "terms.toml").write_text('retired = ["kettle-shaped"]\n')
     assert main(["--project", str(tmp_path), "config", "check"]) == 0
     assert "Configuration is valid." in capsys.readouterr().out
@@ -143,16 +143,19 @@ def test_a_key_the_code_reads_must_be_listed(tmp_path, monkeypatch):
     the list lacks, so a new setting cannot ship without `config keys`
     knowing it."""
     monkeypatch.setattr(settings, "_seen", set())  # not the session's record
-    (tmp_path / "policy.toml").write_text('default_model = "sonnet"\n')
+    (tmp_path / "policy.toml").write_text('proof_name = "{slug}"\n')
     project = Project.from_settings(
-        tmp_path, {"publish": {"variant_policy": "policy.toml"}}
+        tmp_path, {"publish": {"render_policy": "policy.toml"}}
     )
     project.get("manuscript.source")
     project.get("manuscript.brand_new")
-    policy = project.data("publish.variant_policy")
-    policy.get("default_model")
-    policy.get("kinds", {}).get("postcard", {}).get("brand_new")
+    policy = project.data("publish.render_policy")
+    policy.get("proof_name")
+    policy.get("reader_metadata", {}).get("draft-copy")
+    policy.get("covers", {}).get("back", {}).get("brand_new")
     assert settings.unregistered() == [
         "manuscript.brand_new",
-        "publish.variant_policy: kinds.postcard.brand_new",
+        "publish.render_policy: covers",
+        "publish.render_policy: covers.back",
+        "publish.render_policy: covers.back.brand_new",
     ]
