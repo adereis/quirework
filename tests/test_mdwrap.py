@@ -573,7 +573,7 @@ def test_the_guide_s_rule_keeps_an_old_edition_s_drafts_verbatim(tmp_path):
     from quirework.project import Project, project_scope
 
     guide = Path(__file__).parents[1] / "docs" / "configuration.md"
-    after = guide.read_text(encoding="utf-8").split("## Removed since 0.4.1", 1)[1]
+    after = guide.read_text(encoding="utf-8").split("## Removed in 0.5.0", 1)[1]
     rule = tomllib.loads(after.split("```toml\n", 1)[1].split("```", 1)[0])
     edition = tmp_path / "editions" / "children"
     with project_scope(Project.from_settings(tmp_path, rule)):

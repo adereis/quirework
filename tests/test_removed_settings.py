@@ -164,7 +164,7 @@ def test_the_guide_saves_what_a_person_wrote_in_an_old_catalog(tmp_path):
     """No procedure file holds an entry's note or its follow-ups, so the guide
     says to save them before the catalog goes. Its script is run as printed."""
     guide = Path(__file__).parents[1] / "docs" / "configuration.md"
-    after = guide.read_text(encoding="utf-8").split("## Removed since 0.4.1", 1)[1]
+    after = guide.read_text(encoding="utf-8").split("## Removed in 0.5.0", 1)[1]
     script = after.split("```python\n", 1)[1].split("```", 1)[0]
     plain = {"note": "", "requires": [], "mechanics": [], "followups": []}
     entries = {

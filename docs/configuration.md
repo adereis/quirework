@@ -2160,7 +2160,7 @@ prepared with, and a cold-read report cached under the corpus scope
 `book` is read as `work` and still hits, so none is bought again. A
 committed catalog is rebuilt once, since its rows now say `work`.
 
-## Removed since 0.4.1
+## Removed in 0.5.0
 
 A configuration that still sets a key of a removed feature gets a
 warning on stderr that names the file, the key and the feature. Every
