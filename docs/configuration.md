@@ -27,12 +27,9 @@ figures = "manuscript/sections/illustrations"
 build = "build"
 
 [sops]
-root = "procedures"
-catalog = "procedures/catalog.json"
 personas = "profiles"
 instruments = "questions"
 panels = "panels"
-skill_prefix = "notebook-"
 ```
 
 `[manuscript]` describes what is written: where the source is, how its
@@ -156,13 +153,6 @@ seats and experiments run there are never swept into the corpus.
 `manuscript.noncanonical_roots` tells checks which working paths have no
 authority. `manuscript.supplements` names reader-facing collections
 outside the canon.
-
-`sops.root` names the procedure directory, so a project can call it
-`procedures` or anything else; discovery and reading both follow the
-setting. `sops.operator_guide` names the project's own guide in every
-generated skill, for a project whose guide is not `AGENTS.md`. Setting
-it to an empty string leaves the generated skills pointing only at the
-procedure itself.
 
 ## Manuscript formats
 
@@ -1465,10 +1455,7 @@ monthly file: the command, the project root, the exit status, how long
 it took, and the version that ran. Command ARGUMENTS ARE NOT RECORDED.
 `quirework provenance search` takes a phrase out of the author's own
 notes, so a file that accumulated arguments would become a private
-corpus nobody agreed to keep. The single exception is a procedure's
-name, and only once the project has resolved it to a file under
-`sops.root`, because which procedure gets used is the question these
-records exist to answer.
+corpus nobody agreed to keep.
 
 A second kind of record is one model seat launched: by a room, a
 workshop, a review, a run or an experiment. It carries the workflow, the
@@ -1483,21 +1470,14 @@ supporting it.
 The store is per-user rather than per-project, which is the opposite of
 how run storage works and is the point: the comparison worth having is
 across the books one person writes, so the project root is a field in
-each record instead of a separate directory. `quirework usage sops`
-therefore lists, under each procedure, the projects it was read in and
-how many reads each one made, because one name can be a procedure in
-several books. Set `store` to keep a project's records somewhere else,
-which also separates them from everything else that user runs.
+each record instead of a separate directory. Set `store` to keep a
+project's records somewhere else, which also separates them from
+everything else that user runs.
 
-Three kinds of invocation are outside the count, and a report read
-without knowing that will understate them. `--help` is not use of a
-command. The `config` and `usage` groups inspect the tool rather than do
-its work. And a procedure read straight off disk never reaches Quirework
-at all. A generated skill therefore routes the companion through
-`quirework sop show NAME`, which prints the procedure verbatim and
-counts the read; a companion that opens the file anyway, or a person
-reading it in an editor, is not counted, so procedure counts remain a
-floor rather than a total.
+Two kinds of invocation are outside the count, and a report read without
+knowing that will understate them. `--help` is not use of a command, and
+the `config` and `usage` groups inspect the tool rather than do its
+work.
 
 Recording never costs a command its result. A store that cannot be
 written is reported once on stderr and then left alone for the rest of
@@ -2162,9 +2142,7 @@ The commands moved the same way:
 | `book redpen`, `book packet` | `publish redpen`, `publish packet` |
 | `book plan`, `book compare` | `publish plan`, `publish compare` |
 
-A project's own procedures, guides and generated skills name these
-commands too. Regenerate the skills with `quirework sop skills` after
-editing the procedures.
+A project's own procedures, guides and skills name these commands too.
 
 Three names in a project's own files changed with the vocabulary, since
 a site's post is no chapter and a site is no book:
@@ -2194,6 +2172,7 @@ project that needs one can stay on it.
 |---|---|---|
 | Derived editions | `publish variant`, `publish build --edition` and `--no-editions`, the mark `@omit` | `publish.variants`, `publish.variant_policy` |
 | Trail backfill and leads | `spec trail backfill`, `spec trail suggest` and its `--diff`, `spec trail SLUG --leads` | `manuscript.spec_trail_leads` |
+| The procedure catalog and skill generator | `sop list`, `sop show`, `sop explain`, `sop catalog`, `sop skills`, `usage sops` | `sops.root`, `sops.catalog`, `sops.skill_prefix`, `sops.operator_guide` |
 
 A project that retells its work for another reader can keep that version
 as a project of its own, with its own `quirework.toml`, spec included if
@@ -2217,3 +2196,10 @@ A section written before its project kept a trail is filled in by hand:
 `quirework provenance search` finds the turns that shaped it, and
 `quirework spec trail add` writes the breadcrumb. The ledger a backfill
 kept stays where it is, and nothing reads or renames it now.
+
+A companion reads a procedure by its path, and a short skill of the
+project's own starts it by name; the
+[authoring guide](authoring.md#5-procedures) shows one. A skill
+`sop skills` generated tells its reader to run `sop show`, which is
+gone, so write each one again with the path in its place. A catalog, its
+generated pages and its checks can then be deleted.

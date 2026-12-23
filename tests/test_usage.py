@@ -23,22 +23,24 @@ def fresh_module(monkeypatch):
     monkeypatch.delenv("QUIREWORK_USAGE", raising=False)
 
 
-def project_with(tmp_path, procedures=(), **settings):
+def project_with(tmp_path, **settings):
     """A project whose usage store is inside the test's own tree."""
     root = tmp_path / "book"
-    (root / "procedures").mkdir(parents=True)
-    for name in procedures:
-        (root / "procedures" / f"{name}.md").write_text(
-            f"# {name.replace('-', ' ').title()}\n\nGoal: a fictional procedure.\n"
-        )
+    root.mkdir(parents=True)
     merged = {
         "project": {"name": "A Small Notebook"},
-        "sops": {"root": "procedures"},
         "usage": {"store": str(tmp_path / "records")},
     }
     for section, values in settings.items():
         merged.setdefault(section, {}).update(values)
     return Project.from_settings(root, merged)
+
+
+def ran(project):
+    """Dispatch one command that reads a file the author named."""
+    note = project.root / "the-lantern-note.md"
+    note.write_text("# A note\n\nThe lantern is lit.\n")
+    return invoke(("text", "wrap"), ["--check", str(note)], project=project)
 
 
 def records(project):
@@ -48,11 +50,11 @@ def records(project):
 
 
 def test_a_dispatched_command_leaves_one_record(tmp_path):
-    project = project_with(tmp_path, procedures=["shape-a-chapter"])
-    assert invoke(("sop", "show"), ["shape-a-chapter"], project=project) == 0
+    project = project_with(tmp_path)
+    assert ran(project) == 0
     (entry,) = records(project)
-    assert entry["command"] == "sop show"
-    assert entry["target"] == "shape-a-chapter"
+    assert entry["command"] == "text wrap"
+    assert "lantern" not in json.dumps(entry)
     assert entry["project"] == str(project.root)
     assert entry["name"] == "A Small Notebook"
     assert entry["status"] == 0
@@ -60,8 +62,9 @@ def test_a_dispatched_command_leaves_one_record(tmp_path):
 
 def test_asking_what_a_command_does_is_not_using_it(tmp_path):
     """Help is side-effect-free by design, and that includes this."""
-    project = project_with(tmp_path, procedures=["shape-a-chapter"])
-    invoke(("sop", "show"), ["--help"], project=project)
+    project = project_with(tmp_path)
+    with pytest.raises(SystemExit):
+        invoke(("text", "wrap"), ["--help"], project=project)
     assert records(project) == []
 
 
@@ -71,31 +74,10 @@ def test_the_report_does_not_count_itself(tmp_path):
     assert records(project) == []
 
 
-def test_an_argument_the_author_typed_never_reaches_the_store(tmp_path):
-    """`provenance search` takes a phrase out of the author's own notes."""
-    project = project_with(tmp_path)
-    phrase = "the lantern in the orchard"
-    with usage.record(("provenance", "search"), [phrase], project=project) as outcome:
-        outcome.status = 0
-    (entry,) = records(project)
-    assert "target" not in entry
-    store = tmp_path / "records"
-    assert phrase not in "".join(p.read_text() for p in store.glob("*.jsonl"))
-
-
-def test_a_name_is_kept_only_once_the_project_resolved_it(tmp_path):
-    """A failed lookup is the one case where the word was not a procedure."""
-    project = project_with(tmp_path, procedures=["shape-a-chapter"])
-    assert invoke(("sop", "show"), ["a-private-working-title"], project=project) == 2
-    (entry,) = records(project)
-    assert entry["status"] == 2
-    assert "target" not in entry
-
-
 def test_a_command_that_raises_is_recorded_without_a_status(tmp_path):
     project = project_with(tmp_path)
     with pytest.raises(RuntimeError):
-        with usage.record(("publish", "build"), [], project=project):
+        with usage.record(("publish", "build"), project=project):
             raise RuntimeError("a fictitious render failure")
     (entry,) = records(project)
     assert entry["command"] == "publish build"
@@ -104,21 +86,19 @@ def test_a_command_that_raises_is_recorded_without_a_status(tmp_path):
 
 
 def test_a_project_can_turn_the_whole_thing_off(tmp_path):
-    project = project_with(
-        tmp_path, procedures=["shape-a-chapter"], usage={"enabled": False}
-    )
-    assert invoke(("sop", "show"), ["shape-a-chapter"], project=project) == 0
+    project = project_with(tmp_path, usage={"enabled": False})
+    assert ran(project) == 0
     assert records(project) == []
 
 
 def test_the_environment_overrides_an_enabled_project(monkeypatch, tmp_path):
     """The off switch a borrowed machine or a test harness can reach."""
-    project = project_with(tmp_path, procedures=["shape-a-chapter"])
+    project = project_with(tmp_path)
     monkeypatch.setenv("QUIREWORK_USAGE", "0")
-    assert invoke(("sop", "show"), ["shape-a-chapter"], project=project) == 0
+    assert ran(project) == 0
     assert records(project) == []
     monkeypatch.setenv("QUIREWORK_USAGE", "1")
-    assert invoke(("sop", "show"), ["shape-a-chapter"], project=project) == 0
+    assert ran(project) == 0
     assert len(records(project)) == 1
 
 
@@ -126,17 +106,15 @@ def test_an_unwritable_store_costs_a_warning_not_the_command(tmp_path, capsys):
     """Work the author asked for never fails because a metrics file did."""
     blocked = tmp_path / "not-a-directory"
     blocked.write_text("")
-    project = project_with(
-        tmp_path, procedures=["shape-a-chapter"], usage={"store": str(blocked / "in")}
-    )
-    assert invoke(("sop", "show"), ["shape-a-chapter"], project=project) == 0
-    assert invoke(("sop", "show"), ["shape-a-chapter"], project=project) == 0
+    project = project_with(tmp_path, usage={"store": str(blocked / "in")})
+    assert ran(project) == 0
+    assert ran(project) == 0
     assert capsys.readouterr().err.count("not recording usage") == 1
 
 
 def test_a_misconfigured_store_is_reported_the_same_way(tmp_path, capsys):
     project = project_with(tmp_path, usage={"store": "   "})
-    with usage.record(("publish", "build"), [], project=project) as outcome:
+    with usage.record(("publish", "build"), project=project) as outcome:
         outcome.status = 0
     assert "not recording usage" in capsys.readouterr().err
     with pytest.raises(ConfigurationError):
@@ -169,7 +147,7 @@ def test_two_projects_share_one_store_and_stay_apart(tmp_path):
         tmp_path / "two", {"project": {"name": "Two"}, **shared}
     )
     for project in (one, two, two):
-        with usage.record(("publish", "build"), [], project=project) as outcome:
+        with usage.record(("publish", "build"), project=project) as outcome:
             outcome.status = 0
     report = usage.summarize(records(one))
     assert report["projects"] == {str(two.root): 2, str(one.root): 1}
@@ -253,27 +231,19 @@ def test_here_means_this_book_in_every_checkout(tmp_path):
     assert [row["project"] for row in rows] == [str(project.root), str(linked)]
 
 
-def test_a_procedure_report_names_the_books_it_was_read_in(tmp_path, capsys):
-    """One store for every book means a bare procedure name is ambiguous:
-    the report has to say which project each read came from."""
-    shared = {"usage": {"store": str(tmp_path / "records")}}
-    one = project_with(tmp_path / "a", procedures=["revise"], **shared)
-    two = project_with(tmp_path / "b", procedures=["revise"], **shared)
-    for project in (one, two, two):
-        assert invoke(("sop", "show"), ["revise"], project=project) == 0
-    report = usage.summarize(records(one))
-    assert report["procedures"]["revise"]["projects"] == {
-        str(two.root): 2,
-        str(one.root): 1,
-    }
-    capsys.readouterr()
-    assert invoke(("usage", "sops"), [], project=one) == 0
+def test_a_procedure_read_an_older_release_recorded_is_still_reported(tmp_path, capsys):
+    """`sop show` is gone, and what it recorded is the person's own history."""
+    project = project_with(tmp_path)
+    with usage.record(("sop", "show"), project=project) as outcome:
+        outcome.status = 0
+    (written,) = (tmp_path / "records").glob("*.jsonl")
+    entry = {**json.loads(written.read_text()), "target": "revise"}
+    written.write_text(json.dumps(entry) + "\n")
+    assert usage.summarize(records(project))["procedures"]["revise"]["count"] == 1
+    assert invoke(("usage", "show"), [], project=project) == 0
+    assert invoke(("usage", "log"), [], project=project) == 0
     out = capsys.readouterr().out
-    lines = [line for line in out.splitlines() if "book" in line]
-    # Both books are listed under the one name, the busier one first, with
-    # its share of the reads in front of it.
-    assert lines[0].split()[0] == "2" and str(two.root)[-6:] in lines[0]
-    assert lines[1].split()[0] == "1" and str(one.root)[-6:] in lines[1]
+    assert "Procedures\n       1  revise" in out and "sop show revise" in out
 
 
 def test_a_seat_launch_records_the_model_and_nothing_about_the_assignment(
@@ -331,8 +301,8 @@ def test_a_seat_launch_honours_the_off_switch(tmp_path, monkeypatch):
 def test_seats_are_ranked_by_harness_and_model_and_kept_apart_from_commands(
     tmp_path, capsys
 ):
-    project = project_with(tmp_path, procedures=["revise"])
-    assert invoke(("sop", "show"), ["revise"], project=project) == 0
+    project = project_with(tmp_path)
+    assert ran(project) == 0
     for workflow, harness, model in (
         ("room", "codex", "gpt-a"),
         ("room", "codex", "gpt-a"),
@@ -343,7 +313,7 @@ def test_seats_are_ranked_by_harness_and_model_and_kept_apart_from_commands(
     # Commands are counted without the seats and the seats without the
     # commands; neither total borrows from the other.
     assert report["events"] == 1
-    assert report["commands"] == {"sop show": 1}
+    assert report["commands"] == {"text wrap": 1}
     assert report["seats"]["count"] == 3
     assert list(report["seats"]["pairs"]) == ["codex gpt-a", "claude opus"]
     assert report["seats"]["pairs"]["codex gpt-a"]["workflows"] == {"room": 2}
@@ -376,7 +346,7 @@ def test_the_default_store_is_shared_by_every_project_of_one_user(
 
 def test_records_are_json_lines_a_later_reader_can_version(tmp_path):
     project = project_with(tmp_path)
-    with usage.record(("publish", "build"), [], project=project) as outcome:
+    with usage.record(("publish", "build"), project=project) as outcome:
         outcome.status = 0
     written = next(iter((tmp_path / "records").glob("*.jsonl")))
     lines = written.read_text().splitlines()

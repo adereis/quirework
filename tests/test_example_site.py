@@ -121,11 +121,6 @@ def test_the_voice_policy_holds(site):
     assert run(site, "text check") == 0
 
 
-def test_the_procedure_catalog_and_skills_are_current(site):
-    assert run(site, "sop catalog", "--check") == 0
-    assert run(site, "sop skills", "--check") == 0
-
-
 def test_an_em_dash_back_in_a_post_fails_the_check(tmp_path):
     copy = tmp_path / "demo-site"
     shutil.copytree(EXAMPLE, copy, ignore=shutil.ignore_patterns("build"))

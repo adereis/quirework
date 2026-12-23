@@ -45,8 +45,7 @@ repeatable.
 A typical revision starts with a request in Claude Code or Codex. The
 companion then follows this loop:
 
-1. Read the project's guide and resolve the relevant SOP with
-   `quirework sop explain NAME`.
+1. Read the project's guide and the SOP for the job.
 2. Load the work's commitments, the guidance for the chapter or post at
    hand, and its bindings with `quirework spec notes --primer`.
 3. Inspect the prose and the prior human decisions the task needs.
@@ -68,9 +67,9 @@ before a local edit becomes a contradiction somewhere else.
 
 SOPs make the rest of the loop project-specific. A project can define
 how its companion writes a chapter or a post, checks a claim, researches
-a source, runs a workshop, or prepares a blind read. Quirework catalogs
-those procedures and generates thin skill routes for Claude Code and
-portable agents. The SOP remains the source of truth.
+a source, runs a workshop, or prepares a blind read. They are plain
+Markdown files, and a short skill for Claude Code or Codex lets you
+start one by name.
 
 The foreground companion is not tied to the models it supervises. A
 Codex session can send a blind reading to Claude. A Claude Code session
@@ -171,23 +170,11 @@ analysts and caches their reports by content, so changing the recipe
 misses the cache deliberately rather than reusing an answer to a
 different question.
 
-### Turns procedures into something your companion can follow
-
-Procedures are files the project writes, and the catalog makes them
-navigable: `sop explain NAME` prints required reading in dependency
-order with its word count, while follow-up work is recorded and
-deliberately never traversed for you. Personas say who is reading,
-instruments say what they are asked, and both are versioned data
-composed at preparation and frozen with the run. `sop skills` generates
-thin entry points so Claude Code or Codex can be pointed at a procedure
-by name. A procedure that declares modes has them named in its entry
-point, and `sop show NAME --mode MODE` prints only the part a request
-needs. An entry point stops once it has presented its plan, before any
-run starts, unless the request opens with `go`.
-
 ### Runs models under conditions you declared
 
 A run is a plan: seats, ordered turns, an explicit model and effort.
+Personas say who is reading, instruments say what they are asked, and
+both are versioned data composed at preparation and frozen with the run.
 Prepare freezes the prompts and the inputs and hashes them, start
 executes through Codex, Claude Code or Antigravity, and the receipt
 records the model actually served rather than the one requested. Each
@@ -378,10 +365,10 @@ quirework spec        Read and check the spec, marks, related work, quotations a
 quirework publish     Render the manuscript and inspect what it made
 quirework text        Format and inspect writing
 quirework provenance  Capture, organize, and search source history
-quirework sop         Find procedures and operate supervised workflows
+quirework sop         Operate supervised workflows
 quirework dev         Repository checks and tooling maintenance
 quirework config      Inspect and validate project configuration
-quirework usage       Report which commands, procedures and seats get used
+quirework usage       Report which commands and seats get used
 ```
 
 You can also run the commands directly. Add `--help` at any level to
@@ -401,8 +388,7 @@ quirework publish redpen build --chapter opening
 quirework text wrap manuscript/opening.qmd
 quirework text tells --since main
 quirework provenance search 'an earlier idea'
-quirework sop list
-quirework sop explain review
+quirework sop personas list
 quirework sop runs prepare plan.json /path/to/private/run
 quirework sop runs start /path/to/private/run --timeout 60
 quirework sop runs watch /path/to/private/run

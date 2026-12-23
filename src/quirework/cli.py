@@ -56,10 +56,10 @@ GROUPS = {
     "publish": "Render the manuscript and inspect what it made",
     "text": "Format and inspect writing",
     "provenance": "Capture, organize, and search source history",
-    "sop": "Find procedures and operate supervised workflows",
+    "sop": "Operate supervised workflows",
     "dev": "Repository checks and tooling maintenance",
     "config": "Inspect and validate project configuration",
-    "usage": "Report which commands, procedures and seats get used",
+    "usage": "Report which commands and seats get used",
 }
 COMMANDS = {
     ("spec", "notes"): Command(
@@ -216,19 +216,6 @@ COMMANDS = {
         "Archive a review sheet's rulings as the author's turns",
         "provenance",
     ),
-    ("sop", "list"): Command(
-        "sops.commands", "List available procedures", prefix=("list",)
-    ),
-    ("sop", "show"): Command("sops.commands", "Read a procedure"),
-    ("sop", "explain"): Command(
-        "sops.commands", "Explain procedure prerequisites", prefix=("explain",)
-    ),
-    ("sop", "catalog"): Command(
-        "sops.commands", "Generate or check procedure discovery", prefix=("catalog",)
-    ),
-    ("sop", "skills"): Command(
-        "sops.commands", "Generate agent skill entry points", prefix=("skills",)
-    ),
     ("sop", "personas"): Command("sops.personas", "Inspect and validate perspectives"),
     ("sop", "models"): Command(
         "providers.catalog", "Inspect model availability and capabilities"
@@ -248,9 +235,6 @@ COMMANDS = {
     ("dev", "check"): Command("core.checks", "Run the configured repository checks"),
     ("usage", "show"): Command(
         "core.usage", "Summarize recorded command usage", prefix=("show",)
-    ),
-    ("usage", "sops"): Command(
-        "core.usage", "Rank procedures by recorded reads", prefix=("sops",)
     ),
     ("usage", "seats"): Command(
         "core.usage", "Rank harnesses and models by seats launched", prefix=("seats",)
@@ -347,7 +331,7 @@ def invoke(command, argv=(), *, project):
             return module.main([*item.prefix, *argv]) or 0
         from .core.usage import record
 
-        with record(key, argv, project=project) as outcome, project_scope(scoped):
+        with record(key, project=project) as outcome, project_scope(scoped):
             outcome.status = module.main([*item.prefix, *argv]) or 0
             return outcome.status
 

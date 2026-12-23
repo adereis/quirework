@@ -44,14 +44,9 @@ figures = "manuscript/sections/illustrations"
 build = "build"
 
 [sops]
-# Project-owned procedures and their required-reading catalog.
-root = "procedures"
-catalog = "procedures/catalog.json"
 # Perspectives and questions are separate, independently versioned data.
 personas = "profiles"
 instruments = "questions"
-# The prefix belongs to the book, not to the installed tool.
-skill_prefix = "example-"
 
 [provenance]
 # A book can publish and run model plans without a private corpus.
@@ -70,8 +65,8 @@ enabled = false
 # redaction_policy = "private/redactions.toml"
 
 [usage]
-# Which commands and procedures this project runs, and which model
-# seats it launches, recorded on this machine and read back by
+# Which commands this project runs, and which model seats it
+# launches, recorded on this machine and read back by
 # `quirework usage`. Nothing is sent anywhere, no command arguments are
 # kept, and one shared store across your books is what makes the
 # comparison between them worth anything.

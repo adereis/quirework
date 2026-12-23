@@ -6,14 +6,12 @@ the commands the CLI actually dispatched. One JSON object per invocation,
 appended under the user's state directory, read back by `quirework usage`.
 
 It is deliberately not a transcript. A record carries the command, the
-procedure's name when the command names one, the project root, the exit
-status and how long it took. COMMAND ARGUMENTS ARE NEVER RECORDED:
-`provenance search` takes a verbatim phrase out of the author's notes and
-`publish redpen` takes review prose, so a file that quietly accumulated argv
-would be a private corpus nobody agreed to keep. The one argument that is
-recorded is a procedure's name, and only once the project has resolved it
-to a file under its own `sops.root`, because "which procedure" is the
-question this module exists to answer.
+project root, the exit status and how long it took. COMMAND ARGUMENTS ARE
+NEVER RECORDED: `provenance search` takes a verbatim phrase out of the
+author's notes and `publish redpen` takes review prose, so a file that quietly
+accumulated argv would be a private corpus nobody agreed to keep. A record
+made by release 0.4.1 or earlier may also name the procedure `sop show` read,
+as its `target`; those are still reported, and none is written now.
 
 The store is per-user, not per-project, which is the opposite of how
 `Project.state_root` works and is the point: the interesting comparison is
@@ -27,12 +25,10 @@ reported once on stderr and then left alone for the rest of the process --
 degraded out loud rather than in silence, and never by failing the work the
 author actually asked for.
 
-Three kinds of invocation are outside the count, and a report read
+Two kinds of invocation are outside the count, and a report read
 without knowing that will understate them. `--help` is not use of a
-command. The `config` and `usage` groups inspect the tool rather than do
-its work. And a procedure read straight off disk by an agent following a
-generated skill never reaches this code, so procedure counts are a floor
-rather than a total.
+command, and the `config` and `usage` groups inspect the tool rather than
+do its work.
 """
 
 from __future__ import annotations
@@ -55,17 +51,6 @@ from quirework.runs.storage import lock, shown
 
 SCHEMA = 1
 PATTERN = "usage-%Y-%m.jsonl"
-
-# Commands whose first argument names a procedure rather than carrying the
-# author's material. Extend this only for an argument drawn from a set the
-# tool itself defines; a bare word on any other command line is as likely to
-# be a phrase out of the book as it is to be a keyword.
-NAMED = {("sop", "show"), ("sop", "explain")}
-
-# What a procedure's name can look like: a file stem, nothing else. A search
-# phrase has spaces, a path has separators, an option has a leading dash, and
-# none of the three gets past this.
-STEM = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 
 _silenced = False  # one warning per process, not one per command
 
@@ -90,13 +75,6 @@ def store(project) -> Path:
     return project.path("usage.store", str(default / "quirework" / "usage"))
 
 
-def _target(command, argv):
-    first = next((a for a in argv if not a.startswith("-")), None)
-    if tuple(command) not in NAMED or not first or not STEM.match(first):
-        return None
-    return first
-
-
 class Outcome:
     """The status a dispatched command reached, filled in by the caller."""
 
@@ -107,7 +85,7 @@ class Outcome:
 
 
 @contextmanager
-def record(command, argv=(), *, project):
+def record(command, *, project):
     """Time one dispatched command and append its record when it finishes.
 
     The caller sets `.status` on the yielded outcome. A command that raises
@@ -132,13 +110,6 @@ def record(command, argv=(), *, project):
             "ms": round((time.monotonic() - started) * 1000),
             "version": __version__,
         }
-        target = _target(key, argv)
-        if target and outcome.status == 0:
-            # A name only gets kept once the project resolved it to a
-            # procedure. A failed lookup is the one case where the argument
-            # was not drawn from `sops.root`, and dropping it is what lets
-            # this file promise that a recorded name is a real procedure.
-            entry["target"] = target
         append(_named(entry, project), project=project)
 
 
@@ -451,34 +422,6 @@ def _show(project, options):
     return 0
 
 
-def _sops(project, options):
-    rows, damaged = read(project, since=options.since, here=options.here)
-    report = summarize(rows)
-    procedures = list(report["procedures"].items())[: options.limit]
-    if options.json:
-        print(json.dumps(dict(procedures), indent=2))
-        return 0
-    if not procedures:
-        print("No procedure reads recorded.")
-        print(
-            "Only `sop show` and `sop explain` are counted; a procedure an "
-            "agent reads\nstraight off disk never reaches Quirework."
-        )
-        return 0
-    for name, seen in procedures:
-        window = f"{seen['first'][:10]} to {seen['last'][:10]}"
-        print(f"  {seen['count']:>6}  {name:<32}  {window}")
-        # Where the reads came from, since the store spans every book this
-        # user writes and the name alone does not say which one this was.
-        for root, count in sorted(seen["projects"].items(), key=lambda kv: -kv[1]):
-            label = report["project_names"].get(root, "")
-            share = f"{count:>6}  " if len(seen["projects"]) > 1 else " " * 8
-            print(f"        {share}{shown(root)}  {label}".rstrip())
-    if damaged:
-        print(f"{damaged} unreadable record(s) skipped.", file=sys.stderr)
-    return 0
-
-
 def _seats(project, options):
     rows, damaged = read(project, since=options.since, here=options.here)
     report = summarize(rows)
@@ -546,8 +489,8 @@ def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(
         prog="quirework usage",
-        description="Which commands and procedures this installation actually "
-        "runs, and which model seats it launches. Recorded on this machine, "
+        description="Which commands this installation actually runs, and "
+        "which model seats it launches. Recorded on this machine, "
         "read only by this command, and sent nowhere.",
         epilog="Disable recording with `enabled = false` under [usage] in "
         "quirework.toml, or QUIREWORK_USAGE=0 for one shell.",
@@ -573,7 +516,6 @@ def main(argv=None) -> int:
         return p
 
     shared("show", "summarize recorded usage", 20)
-    shared("sops", "rank procedures by recorded reads", 40)
     shared("seats", "rank harnesses and models by seats launched", 40)
     shared("log", "read the most recent records", 20)
     remove = verbs.add_parser(
@@ -592,7 +534,6 @@ def main(argv=None) -> int:
     project = current_project()
     handlers = {
         "show": _show,
-        "sops": _sops,
         "seats": _seats,
         "log": _log,
         "prune": _prune,

@@ -35,7 +35,7 @@ def test_command_help(command, flag, tmp_path):
         ["provenance", "input", "compile", "--help"],
         ["sop", "runs", "prepare", "--help"],
         ["sop", "runs", "start", "--help"],
-        ["sop", "skills", "--help"],
+        ["sop", "personas", "check", "--help"],
     ],
 )
 def test_nested_help(arguments, tmp_path):

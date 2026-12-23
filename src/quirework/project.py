@@ -241,6 +241,12 @@ REMOVED: dict[str, tuple[str, ...]] = {
         "publish.targets.*.variant_policy",
     ),
     "trail backfill": ("manuscript.spec_trail_leads",),
+    "the procedure catalog": (
+        "sops.root",
+        "sops.catalog",
+        "sops.skill_prefix",
+        "sops.operator_guide",
+    ),
 }
 
 

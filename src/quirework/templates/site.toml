@@ -67,13 +67,6 @@ modes = [
 # Voice rules a machine can hold: `quirework config template terminology`.
 # terminology = "quirework/terms.toml"
 
-[sops]
-# Project-owned procedures and their required-reading catalog.
-root = "procedures"
-catalog = "procedures/catalog.json"
-# The prefix belongs to the site, not to the installed tool.
-skill_prefix = "example-"
-
 [provenance]
 # A site can publish and run model plans without a private corpus.
 enabled = false
@@ -86,7 +79,7 @@ enabled = false
 # store = "my-site"
 
 [usage]
-# Which commands and procedures this project runs, and which model
-# seats it launches, recorded on this machine and read back by
+# Which commands this project runs, and which model seats it
+# launches, recorded on this machine and read back by
 # `quirework usage`. Nothing is sent anywhere.
 # enabled = true

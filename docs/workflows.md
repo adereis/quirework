@@ -57,23 +57,13 @@ sessions is different work, mechanical enough for a small model.
 
 ## Procedures and skills
 
-An SOP remains a procedure the companion follows. Its catalog describes
-required reading, mechanical tools, and conditional follow-ups. A link
-to another procedure never launches it automatically.
+An SOP is a procedure the companion follows: a Markdown file the project
+writes. It says what to read first and which commands to run. A link to
+another procedure never launches it automatically. A short skill, in the
+companion's own format, lets you start one by name; the
+[authoring guide](authoring.md#5-procedures) shows one.
 
-## Discovery and assignments
-
-`quirework sop list` and `quirework sop explain NAME` read the project's
-catalog. `quirework sop skills --target both` generates thin entry
-points for Claude Code and portable agents such as Codex. The generated
-skill routes the companion to the SOP through `quirework sop show`,
-which prints it verbatim and records that it was read. A SOP that
-declares modes gets them named in its route, and
-`sop show NAME --mode MODE` prints only the part that request needs. The
-SOP remains the content owner. Project configuration selects the
-skill-name prefix. A route stops after presenting its plan, before any
-run starts, unless the request opens with `go`; the authoring guide
-describes the start words.
+## Assignments
 
 Personas specify perspectives. Instruments specify questions. Panels
 specify an allocation of perspectives and models. None grants filesystem

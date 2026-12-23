@@ -23,9 +23,7 @@ companion follows.
 
 Tell the companion what outcome you want. A request can be as simple as
 "revise the opening under the write-a-chapter procedure." The companion
-should then read the project guide and use
-`quirework sop explain write-a-chapter` to resolve the procedure's
-required reading.
+should then read the project guide and the procedure.
 
 The next command is `quirework spec notes --primer`. It puts the spec
 before the chapter guidance and bindings. That order matters. The
@@ -52,7 +50,7 @@ without the ones below it.
 | Figures | the book's illustration set, materialized into the build | `publish figures` |
 | Scratchpad | disposable working material with no authority | project policy |
 | Private material | ignored sources and records that must not publish | project policy |
-| Procedures | the playbooks an AI companion follows, with personas and questions | `sop list`, `sop explain`, `sop skills` |
+| Procedures | the playbooks an AI companion follows, with personas and questions | `sop personas`, `sop panel`, `sop runs` |
 | Provenance | the sessions the book was written in | `provenance search`, `provenance metrics` |
 | Spec trail | pointers from each spec section to the turns that shaped it | `spec trail`, `spec diff` |
 
@@ -855,105 +853,44 @@ figure_type_floor_pt = 7.4
 ## 5. Procedures
 
 A procedure is a playbook an AI companion reads and follows. Quirework
-supplies tools for its mechanical steps, but it does not execute the
-procedure as a whole. Procedures live in a directory of the project's
-choosing:
-
-```toml
-[sops]
-root = "procedures"
-catalog = "procedures/catalog.json"
-skill_prefix = "nb-"
-```
-
-Files directly under that root are procedures, and so are the ones in
-`workflows/` and `protocols/`: all three are discovered, and every
-command that resolves a procedure by name looks in all three. The
-directories are a filing convention for a reader. What makes a file a
-shared fragment rather than a procedure is its opening `# SOP fragment`
-heading, which is checked against the `kind` its catalog entry declares,
-so a fragment filed anywhere is still a fragment and a procedure filed
-under `protocols/` is still a procedure. A procedure declares its own
-one-line purpose in a marker:
+supplies tools for its mechanical steps, and leaves the procedure itself
+to the project: a Markdown file wherever the project keeps them, with
+its own name and its own headings.
 
 ```markdown
 # Tidy the notebook
 
-<!-- @skill: Tidy a small notebook before filing it. -->
-
-Read the two sections, fix the wrapping, and stop.
+Read the two sections, fix the wrapping with `quirework text wrap`, and
+stop.
 ```
 
-The catalog is the discovery graph. Every procedure file must appear in
-it and every entry must have a file, so neither can quietly rot:
-
-```json
-{
-  "version": 1,
-  "families": [
-    {"id": "tidy", "label": "Tidy", "question": "What needs straightening?"}
-  ],
-  "entries": {
-    "tidy": {"family": "tidy", "kind": "procedure", "skill": true,
-             "requires": ["care"], "mechanics": ["quirework text wrap"],
-             "followups": [], "note": ""},
-    "care": {"family": "tidy", "kind": "protocol", "skill": false,
-             "requires": [], "mechanics": [], "followups": [], "note": ""}
-  }
-}
-```
-
-`skill` decides whether the procedure gets its own generated route, and
-it is required rather than inferred. Adding a file is not a decision, so
-a procedure with no `skill` line fails validation until someone records
-one; that is what stops a skill list growing to a size nobody chose.
-`false` is a normal answer: the procedure stays discoverable through
-`sop list` and `sop NAME` without occupying a slot in every companion
-session's skill list. A `kind: protocol` fragment can never take a
-route, and asking for one is an error.
-
-`requires` is reading a procedure depends on and is traversed into a
-deduplicated reading order; `followups` is work that a result might
-justify and is deliberately never traversed. `quirework sop list` groups
-by family, `sop explain NAME` prints the reading order with its word
-count, and `sop skills --target both` generates thin Claude and portable
-routes so a companion can be pointed at a procedure by name. The
-generated routes name the project's own guide, which
-`sops.operator_guide` sets.
-
-Every route also defines two start words, which decide whether the
-companion waits after presenting its plan. A request whose first word is
-`go` is carried through. `discuss`, or no start word at all, stops once
-the plan is shown and before any model run, sub-agent or commit, so a
-bare route never spends what the author has not seen. The plan is shown
-as concretely as that allows: a frozen run record that has not started,
-or an edit left uncommitted. The stop is the default because the two
-misreadings cost different amounts: taking `go` for `discuss` costs a
-round-trip, and the reverse costs a run nobody approved. A start word
-stands alone, so `/qw-tidy go: the attic notebook` starts at once, while
-`/qw-tidy go through the attic notebook` is an ordinary request and
-waits. Claude routes add an `argument-hint`, so the words show while the
-route's name is typed; portable routes carry them in their prose. A
-route open to implicit invocation keeps the words for a human's request
-and has no stop when the assistant invokes it unasked.
-
-A long procedure is often read for one of the things it covers.
-`sop show NAME --outline` lists its headings, and `--section TITLE`
-prints one section with its subsections, verbatim. The option repeats,
-and a title used twice is named by its path, `'One page > Checks'`. When
-the procedure already knows what a kind of request needs, it says so in
-a marker, one per mode:
+The companion's own skill mechanism is what lets you name a procedure in
+conversation. Write a short skill that points at the file. For Claude
+Code it goes in `.claude/skills/nb-tidy/SKILL.md`, and for Codex and
+other agents in `.agents/skills/nb-tidy/SKILL.md`:
 
 ```markdown
-<!-- @mode one-page: Choosing a pass; One page -->
+---
+name: nb-tidy
+description: "Tidy a small notebook before filing it."
+disable-model-invocation: true
+argument-hint: "[discuss|go] [target and notes]"
+---
+
+Read `procedures/tidy.md` in full, then follow it.
+
+If the request opens with `go`, state the plan and carry it through.
+Otherwise show the plan and stop: start no model run and commit nothing
+until the author answers.
 ```
 
-`sop show NAME --mode one-page` then prints the procedure's opening
-(everything before its second heading) followed by those sections, and
-the generated route lists the modes. A reader handling a one-page tidy
-reads two sections and the goal, not the whole notebook procedure. The
-catalog check resolves every declared section, so renaming a heading a
-mode names fails the gate rather than the next reader.
+`disable-model-invocation` keeps the companion from starting the
+procedure on its own, and `argument-hint` shows the words that start it.
+The stop is worth keeping as the default, because the two misreadings
+cost different amounts: stopping when the author meant `go` costs a
+round-trip, and starting when they did not costs a run nobody approved.
+A procedure that needs another one read first says so in its opening
+lines.
 
 Personas are perspectives and instruments are questions, kept separate
 so either can vary alone. A persona is one JSON file per profile under

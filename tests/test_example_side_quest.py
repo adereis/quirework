@@ -68,10 +68,6 @@ def test_quoted_material_still_appears_in_the_book(book):
     assert run(book, "spec quotes") == 0
 
 
-def test_the_procedure_catalog_matches_the_procedures_on_disk(book):
-    assert run(book, "sop catalog", "--check") == 0
-
-
 def test_the_personas_and_the_instruments_validate(book):
     assert run(book, "sop personas", "check") == 0
 

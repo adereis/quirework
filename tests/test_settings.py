@@ -63,20 +63,20 @@ def test_config_check_refuses_a_key_nothing_reads(tmp_path, capsys):
         'schema = 2\n\n[project]\nname = "notebook"\nnmae = "notebook"\n\n'
         '[text]\nterminology = "terms.toml"\n'
     )
-    (tmp_path / "quirework.local.toml").write_text("[sops]\nskil_prefix = 'nb-'\n")
+    (tmp_path / "quirework.local.toml").write_text("[sops]\npersona = 'profiles'\n")
     (tmp_path / "terms.toml").write_text('retierd = ["kettle-shaped"]\n')
     assert main(["--project", str(tmp_path), "config", "check"]) == 1
     captured = capsys.readouterr()
     assert "Configuration is valid." not in captured.out
     assert "quirework.toml: unknown setting project.nmae" in captured.err
-    assert "quirework.local.toml: unknown setting sops.skil_prefix" in captured.err
+    assert "quirework.local.toml: unknown setting sops.persona" in captured.err
     assert "terms.toml: unknown key retierd in text.terminology" in captured.err
 
     (tmp_path / "quirework.toml").write_text(
         'schema = 2\n\n[project]\nname = "notebook"\n\n'
         '[text]\nterminology = "terms.toml"\n'
     )
-    (tmp_path / "quirework.local.toml").write_text("[sops]\nskill_prefix = 'nb-'\n")
+    (tmp_path / "quirework.local.toml").write_text("[sops]\npersonas = 'profiles'\n")
     (tmp_path / "terms.toml").write_text('retired = ["kettle-shaped"]\n')
     assert main(["--project", str(tmp_path), "config", "check"]) == 0
     assert "Configuration is valid." in capsys.readouterr().out
