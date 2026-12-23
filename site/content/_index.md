@@ -56,9 +56,8 @@ holds, and what you ask for now outranks anything on it.
 
 A procedure is a file your project writes: how this work drafts a
 chapter, checks a claim, researches a source or prepares a blind read.
-Quirework catalogs them, prints the reading each one requires in
-dependency order, and generates short entry points so a companion can be
-pointed at one by name. The procedure stays the source of truth.
+It says what to read first, which commands to run and what to bring
+back, and a short skill lets you start it by name.
 
 Five patterns recur, and Quirework supplies their mechanics. What tells
 them apart is who sees what.
@@ -75,9 +74,8 @@ sources say about it. The companion follows the procedure your project
 wrote for that kind of job.
 
 {{% aside %}}
-A procedure is a Markdown file in the project. The companion opens it
-with `quirework sop show NAME`, which prints it verbatim and records
-that it was read.
+A procedure is a Markdown file in the project. A skill in the
+companion's own format points at it.
 {{% /aside %}}
 
 1. You name the aim and the scope.

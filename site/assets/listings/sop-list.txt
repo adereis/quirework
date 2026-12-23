@@ -1,7 +1,0 @@
-$ quirework sop list
-SOPs by task (existing names; no workflow is launched):
-
-Authoring — What do I do when I sit down to write?
-  write-a-chapter: Write or revise a chapter of Side Quest, from the primer through the gates.
-
-Use sop NAME to read a procedure; sop explain NAME to see its dependencies.

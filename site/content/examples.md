@@ -119,7 +119,7 @@ post has a spec of its own, with its reader, its thesis and its
 boundaries. A shared spec holds what both posts lean on, and a post that
 binds another's claim is listed when that claim changes.
 
-{{< listing name="files" caption="Every file in the site. Hugo reads `hugo.toml` and `content/`. Quirework reads the rest, and the specs and notes sit outside the tree Hugo renders, so no visitor is ever served one. The skill under `.claude/` is the entry point `sop skills` generated." >}}
+{{< listing name="files" caption="Every file in the site. Hugo reads `hugo.toml` and `content/`. Quirework reads the rest, and the specs and notes sit outside the tree Hugo renders, so no visitor is ever served one. The skill under `.claude/` starts the procedure by name." >}}
 
 {{< listing name="units" caption="Where each post stands: published, in draft, planned with a spec and no text yet, or an idea no post has taken up." >}}
 

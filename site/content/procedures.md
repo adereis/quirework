@@ -1,9 +1,9 @@
 ---
 title: Procedures
 lede: >-
-  A procedure is how your project does one kind of job. Quirework makes
-  procedures findable and followable, and supplies the mechanics for the
-  five that recur when a work is written with more than one model.
+  A procedure is how your project does one kind of job. You write it as
+  a plain file, and Quirework supplies the mechanics for the five that
+  recur when a work is written with more than one model.
 seo_title: AI writing workshops, blind reads and reviews
 description: >-
   Give each model a defined role and context. Explore writing workshops,
@@ -14,35 +14,26 @@ description: >-
 ## What a procedure is
 
 A procedure is a Markdown file in the project: how this work drafts a
-chapter, checks a claim, or researches a source. A catalog says what
-each one requires reading first, which tools it uses, and which other
-procedures may follow it.
+chapter, checks a claim, or researches a source. It says what to read
+first, which commands to run, and what to bring back. Quirework supplies
+the commands and leaves the procedure to you.
 
-{{< listing name="sop-list" caption="The procedures of Side Quest, the sample book in Quirework's repository, grouped by the question each one answers. The book is fiction that AI wrote to test the tool, and no person reviewed its prose." >}}
+A short skill, in your companion's own format, lets you start one by
+name in conversation. The skill points at the file, and the procedure
+stays the one place its content lives.
 
-`sop explain` prints a procedure's required reading in dependency order,
-with its length, so the companion knows what to read before it starts.
-Follow-up procedures are listed and never launched. Whether one is
-triggered is the operator's call.
+{{< listing name="skill" caption="The skill that starts the one procedure of Side Quest, the sample book in Quirework's repository. The book is fiction that AI wrote to test the tool, and no person reviewed its prose." >}}
 
-{{< listing name="sop-explain" caption="What writing a chapter of the sample book asks the companion to read, and the tools it runs." >}}
+The skill also says when the work starts. By default your companion
+shows you its plan and waits, before it starts a model run or commits
+anything. Begin the request with `go` and it carries the plan through.
+The [authoring guide](repo:docs/authoring.md) has the details.
 
 {{% aside %}}
 Personas say who is reading. Instruments say what a reader is asked.
 Panels say which perspectives run on which models. All three are
 versioned data in the project, frozen with each run.
 {{% /aside %}}
-
-`sop skills` generates thin entry points for the companions, so you can
-name a procedure in conversation and the companion opens it. The entry
-point routes. It opens the procedure through `sop show`, which prints it
-verbatim and records that it was read, and the procedure stays the one
-place its content lives.
-
-The entry point also says when the work starts. By default your
-companion shows you its plan and waits, before it starts a model run or
-commits anything. Begin the request with `go` and it carries the plan
-through. The [authoring guide](repo:docs/authoring.md) has the details.
 
 ## Five that recur
 

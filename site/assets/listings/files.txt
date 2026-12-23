@@ -8,8 +8,6 @@ content/posts/what-the-fog-signal-is-for/index.md
 content/posts/why-the-lamp-turns/index.md
 hugo.toml
 ideas/the-tide-clock/brief.md
-procedures/catalog.json
-procedures/catalog/README.md
 procedures/workflows/write-a-post.md
 quirework.toml
 quirework/terms.toml
